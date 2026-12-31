@@ -77,7 +77,8 @@
     ],
     "OfferUnsettled": [
       "refused",
-      "unanswered"
+      "unanswered",
+      "unreachable"
     ],
     "OfferWithheldReason": [
       "not_hosted_yet",

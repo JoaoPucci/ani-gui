@@ -11,8 +11,9 @@ import { heldThrow, type RowJob } from './row-checks';
 
 /** Whether a probe got an answer from the site: one (`yes`, a count
  *  or none), one that settled nothing (`unsettled`,
- *  $lib/availability/verdict `establishesNothing`), or none at all, the
- *  request failing (`failed`). */
+ *  $lib/availability/verdict `establishesNothing`), or none at all
+ *  (`failed`): the request failing, or a check that could reach no
+ *  source it asked (`unreached`, with the video sources switched on). */
 export type ProbeAnswered = 'yes' | 'unsettled' | 'failed';
 
 /** The count `row`'s probe of `match` found, and whether it came from
@@ -34,11 +35,19 @@ export async function probeRow(
 		return {
 			count: r?.episode_count ?? null,
 			approximate: r?.episode_count_approximate === true,
-			answered: r && establishesNothing(r) ? 'unsettled' : 'yes'
+			answered: answeredBy(r)
 		};
 	} catch {
 		return { count: null, approximate: false, answered: 'failed' };
 	}
+}
+
+/** What a probe's answer `r` says of the site. */
+function answeredBy(
+	r: Awaited<ReturnType<ContinueWatchingLoaderDeps['fetchAvailability']>>
+): ProbeAnswered {
+	if (r?.unreached === true) return 'failed';
+	return r && establishesNothing(r) ? 'unsettled' : 'yes';
 }
 
 /** The audio `match`'s row is probed in: the show's own, given the

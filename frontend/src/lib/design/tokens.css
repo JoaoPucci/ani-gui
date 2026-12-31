@@ -6,22 +6,99 @@
  * decorative twitches. RTL stays one locale-flip away (logical properties only).
  */
 
-/* TODO(design): self-host display + body faces as .woff2 once we settle on
- * the bundle. Current candidates per role:
- *   - Display (hero titles, brand wordmark): Fraunces, Libre Baskerville,
- *     Cormorant Garamond. Fraunces is the front-runner — variable-weight,
- *     soft optical-size, reads cinematic at 56px without going novelty.
- *   - Body (UI text, card titles, prose): Inter (default candidate),
- *     Geist, IBM Plex Sans. All open-source, readable at 14–18px.
- *   - Mono (numerals, eyebrows, code): IBM Plex Mono or JetBrains Mono.
- *     Cleaner at small sizes than DejaVu / Liberation Mono.
- * Until self-hosted, the chains below try those by name (used if locally
- * installed) before falling through to ui-* and platform defaults. No
- * @import here: nothing is fetched over the network for type, so until
- * the faces are self-hosted they are used only when installed locally.
- * A self-hosted face loads after the page: the top bar's fold settles
- * on changes it hears and does not hear a face landing
- * ($lib/topbar/fold-action), so self-hosting means settling it then. */
+/* The faces, shipped with the app (static/fonts, beside their licences)
+ * and declared here, so every machine draws the same text: before they
+ * shipped, each drew whatever it had under these names or further down
+ * the chains below (Noto on one Linux desktop, DejaVu on another and on
+ * CI's runners, Cambria, Segoe UI and Consolas on Windows).
+ *   - Display (titles, the brand): Fraunces, the variable upright and
+ *     italic (weight and optical size), from the Fraunces project's own
+ *     webfonts (github.com/undercasetype/Fraunces).
+ *   - Body (UI text, prose): Inter, the variable upright, from Inter's
+ *     4.1 release (github.com/rsms/inter). No italic: nothing sets the
+ *     body face in italic.
+ *   - Mono (numerals, eyebrows, the rail): IBM Plex Mono at 400, 500, 600
+ *     and 700, IBM's own complete files (@ibm/plex-mono 2.5.0).
+ *   - Display, Russian letters: Literata, the variable upright and
+ *     italic (weight and optical size) as its Cyrillic letters alone,
+ *     the subset Google Fonts serves, taken unmodified from
+ *     @fontsource-variable/literata 6.0.2 (github.com/googlefonts/literata).
+ *     Fraunces has no Cyrillic, so --font-display names Literata straight
+ *     after it, and its unicode-range (the subset's own: those letters,
+ *     the spaces, the combining acute and №) keeps it to them: Latin
+ *     stays Fraunces.
+ * All four are under the SIL Open Font License 1.1; the first three are
+ * the projects' own files, unmodified.
+ * Nothing is fetched over the network for type; the policy's font-src
+ * is the app's own origin (electron/lib/renderer-csp.cjs). A face swaps
+ * in once loaded so text is never held invisible, and the client hook
+ * loads every face before the first render ($lib/design/load-faces),
+ * so the first layout, and what the page measures in it, is theirs. */
+@font-face {
+	font-family: 'Fraunces';
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url('/fonts/Fraunces-Variable.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Fraunces';
+	font-style: italic;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url('/fonts/Fraunces-Italic-Variable.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Literata';
+	font-style: normal;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url('/fonts/Literata-Cyrillic-Variable.woff2') format('woff2');
+	unicode-range: U+20, U+A0, U+301, U+401-44F, U+451-45F, U+490-491, U+4B0-4B1, U+2116;
+}
+@font-face {
+	font-family: 'Literata';
+	font-style: italic;
+	font-weight: 200 900;
+	font-display: swap;
+	src: url('/fonts/Literata-Cyrillic-Italic-Variable.woff2') format('woff2');
+	unicode-range: U+20, U+A0, U+301, U+401-44F, U+451-45F, U+490-491, U+4B0-4B1, U+2116;
+}
+@font-face {
+	font-family: 'Inter';
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url('/fonts/InterVariable.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'IBM Plex Mono';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/IBMPlexMono-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'IBM Plex Mono';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/IBMPlexMono-Medium.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'IBM Plex Mono';
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/fonts/IBMPlexMono-SemiBold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'IBM Plex Mono';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/IBMPlexMono-Bold.woff2') format('woff2');
+}
 
 :root {
 	color-scheme: dark;
@@ -84,18 +161,17 @@
 	--brand: #d77a3b;
 	--brand-ink: #1c1815;
 
-	/* — Typography: real system fallback chain, no webfont LARP.
-	 * Display chain prioritises cinematic / editorial serifs that
-	 * look like real displays at hero scale (Fraunces, Libre
-	 * Baskerville if locally installed, then the best-of system
-	 * serifs by platform: Iowan Old Style on macOS, Cambria on
-	 * Windows, Noto Serif on Linux). System-default ui-serif is
-	 * the last bone-china fallback before generic serif. The
-	 * old chain led with `ui-serif` then DejaVu Serif on Linux,
-	 * which at italic-display scale read as fan-site / novelty. */
+	/* — Typography: each chain leads with the face the app ships
+	 * (declared above), the display chain with Literata for the
+	 * Cyrillic Fraunces lacks. The rest of each chain is what draws a
+	 * character the shipped faces lack, or everything, should a file
+	 * fail to load. For the display face: editorial serifs if
+	 * installed, then the best-of system serifs by platform (Iowan Old
+	 * Style on macOS, Cambria on Windows, Noto Serif on Linux), then
+	 * ui-serif and generic serif. */
 	--font-display:
-		'Fraunces', 'Libre Baskerville', 'Cormorant Garamond', 'Iowan Old Style', 'Hoefler Text',
-		Charter, Cambria, 'Noto Serif', Georgia, ui-serif, serif;
+		'Fraunces', 'Literata', 'Libre Baskerville', 'Cormorant Garamond', 'Iowan Old Style',
+		'Hoefler Text', Charter, Cambria, 'Noto Serif', Georgia, ui-serif, serif;
 	--font-body:
 		'Inter', 'Geist', 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI Variable',
 		'Segoe UI', Cantarell, 'Noto Sans', sans-serif;

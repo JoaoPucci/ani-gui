@@ -55,6 +55,9 @@ export interface ContinueWatchingLoaderDeps {
 		episode_count: number | null;
 		episode_count_approximate?: boolean;
 		unsettled?: UnsettledReason;
+		/** No source the check asked could be reached
+		 *  ($lib/availability/offer `PageAvailability.unreached`). */
+		unreached?: true;
 	} | null>;
 	/**
 	 * Resolves to the configured availability mode, the default for a

@@ -55,6 +55,8 @@
     },
     "e2e.yml": {
       "e2e": "Playwright + _electron",
+      "e2e-build": "e2e package build",
+      "e2e-shard": "e2e shard",
       "electron-unit-windows": "Electron helper tests (windows-latest)",
       "filter": "filter",
       "release-backend-windows": "release-shaped backend (Windows)",

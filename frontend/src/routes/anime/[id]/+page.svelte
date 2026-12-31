@@ -210,6 +210,7 @@
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
 	import { withLookup } from '$lib/detail/lookup-join';
 	import { settledWithin } from '$lib/detail/resume-join';
+	import { rowSettled } from '$lib/detail/row-wait';
 	import { syncWatchedToTrackers } from '$lib/account/push-watched';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { getEntry } from '$lib/account/entry-api';
@@ -1270,7 +1271,8 @@
 	// the listing that can put the row's numbering right.
 	// The warms whose answer has asked the resume row to be read again.
 	const warmsAnswered = new WeakSet<Promise<unknown>>();
-	/** How long a click waits on the resume row being read again. */
+	/** How long a click waits on what Play goes on from: the resume row's
+	 *  first read or a read of it again, and the lookup it is read with. */
 	const RESUME_WAIT_MS = 15_000;
 	// Once the row has arrived and the lookup has answered, in either
 	// order.
@@ -1761,6 +1763,11 @@
 		// cap as unbounded, so the warm would resolve
 		// aired-but-uncatalogued padded tiles.
 		if (!availabilityResolved) return;
+		// ...and for the page's first read of the history row: until it is
+		// in, where Play goes is answered as for a show never watched, and
+		// the warm would resolve an episode Play does not open. A read that
+		// fails is over, and the warm goes on as for such a show.
+		if (!resumeRead) return;
 		// ...and for where Play goes, as the backend answers it: the hero
 		// target. The warm runs again once it is in.
 		const heroEpisode = pageSteps.now('page')?.resume.episode;
@@ -2046,7 +2053,8 @@
 	 *  "Continue" with no episode number; multi-episode shows read
 	 *  "Play episode 1" / "Continue · Episode N" / "Replay · Episode N"
 	 *  from the resume entry and the backend's answer, and a plain
-	 *  "Play" while either is not in or the answer could not be had. */
+	 *  "Play" while either is not in or the answer could not be had.
+	 *  Both read the plain "Play" while the history row is still being read. */
 	// Named only from the answer to the question the page holds now:
 	// while a question is out, one with other inputs (another audio,
 	// count or history row) or the same one asked again because its
@@ -2263,25 +2271,30 @@
 	 *  the resume row being read again. */
 	const resumeKnown = withLookup(resumeRefresh, () => !availabilityResolved);
 
-	/** The same for Change, which waits for the settings only as Play's
-	 *  episode does (`playKnown`): a row left unwarmed until they are in
-	 *  is not right yet either. */
+	/** Play's wait: that, and while the page's first read of the history
+	 *  row is out, as Change's is (`resumeRightFirstRead`). A press before
+	 *  that read lands would go on as for a show never watched. A read
+	 *  that fails is over, and the press goes on as for one. */
+	const resumeFirstRead = withLookup(resumeKnown, () => !resumeRead);
+
+	/** The same as `resumeKnown`, for Change, which waits for the
+	 *  settings only as Play's episode does (`playKnown`): a row left
+	 *  unwarmed until they are in is not right yet either. */
 	const resumeRight = withLookup(resumeRefresh, () => !availabilityResolved || resumeUnwarmed);
+	/** Change's wait: that, and the first read, as Play's is
+	 *  (`resumeFirstRead`). */
+	const resumeRightFirstRead = withLookup(resumeRight, () => !resumeRead);
 
 	/** Waits, busy, while what Play goes on from is out, for at most a
-	 *  bound; whether the click still belongs to this visit after. */
-	async function resumeRowSettled(known = resumeKnown): Promise<boolean> {
-		// The play claims afresh after the wait, too late to notice a
-		// navigation away started during it.
-		const current = claimVisit();
-		resumeWaiting = true;
-		try {
-			await settledWithin(known, RESUME_WAIT_MS, current);
-		} finally {
-			resumeWaiting = false;
-		}
-		// Another action started meanwhile owns the page now.
-		return current() && !actionBusy;
+	 *  bound; whether the press may go on ($lib/detail/row-wait). */
+	function resumeRowSettled(known: typeof resumeKnown): Promise<boolean> {
+		return rowSettled({
+			claim: claimVisit,
+			waiting: (on) => (resumeWaiting = on),
+			settled: (current) => settledWithin(known, RESUME_WAIT_MS, current),
+			busy: () => actionBusy,
+			timedOut: notifyUnchecked
+		});
 	}
 
 	/** Whether what Play asks with before it names an episode is in: the
@@ -2315,8 +2328,8 @@
 		// read if it is being read again ($lib/detail/change-show).
 		return openChangeShow({
 			playKnown: () => playKnown,
-			refreshing: resumeRight.refreshing,
-			rowSettled: () => resumeRowSettled(resumeRight),
+			refreshing: resumeRightFirstRead.refreshing,
+			rowSettled: () => resumeRowSettled(resumeRightFirstRead),
 			// The episode Play would open, asked for first when it is not
 			// in yet, Change busy meanwhile ($lib/availability/steps-click);
 			// the order is $lib/detail/change-show `openPicker`.
@@ -2358,8 +2371,8 @@
 	function playPressed() {
 		return pressPlay({
 			held: () => playUnaired || airingIsPending,
-			refreshing: () => resumeKnown.refreshing(),
-			rowSettled: () => resumeRowSettled(),
+			refreshing: () => resumeFirstRead.refreshing(),
+			rowSettled: () => resumeRowSettled(resumeFirstRead),
 			known: () => playKnown,
 			unlisted: () => availability === false,
 			ask: (from) => actOnAnswer(playTarget('play', actions.click()), from, notifyUnchecked),
@@ -4030,13 +4043,13 @@
 		   highlight class is removed from the parent grid, sibling
 		   tiles fade back to full over 1.4s, so the spotlight ends
 		   with a graceful unwind, not a hard cut. The fast dim-in
-		   timing is set on the active rule below. */
+		   duration is set on the active rule below. */
 		transition:
 			transform var(--dur-med) var(--ease-out-elastic),
 			border-color var(--dur-fast) var(--ease-out-soft),
 			background var(--dur-fast) var(--ease-out-soft),
 			box-shadow var(--dur-med) var(--ease-out-soft),
-			opacity 1.4s var(--ease-out-soft);
+			opacity var(--spotlight-fade, 1.4s) var(--ease-out-soft);
 	}
 	.ep-tile:hover:not(.ep-tile-disabled) {
 		/* More expressed pop: lift, scale, accent-tinted shadow halo. */
@@ -4063,10 +4076,13 @@
 
 	/* Availability gate — when the provider doesn't index the show, the
 	   tiles still render (Kitsu metadata) but as read-only thumbs. */
+	/* Dimmed through the filter, not `opacity`: a spotlight's rule sets
+	   the other tiles' opacity, under reduced motion to full, and the
+	   tile's opacity carries the spotlight's slow fade back, which an
+	   episode turning unplayable does not take. */
 	.ep-tile-disabled {
 		cursor: not-allowed;
-		opacity: 0.55;
-		filter: saturate(0.6);
+		filter: opacity(0.55) saturate(0.6);
 	}
 
 	/* Aired, but above the episode count the provider last reported. Its
@@ -4128,10 +4144,10 @@
 		:is(.ep-frame-num-key, .ep-frame-num-val) {
 		color: var(--bone-400);
 	}
-	/* Capitals, the text's own and not asked of the face: the app ships
-	   no font, and many faces carry small capitals for Latin letters
-	   alone, so on those the Russian label stayed lower-case beside an
-	   English one in small capitals. They are the size of the line they
+	/* Capitals, the text's own and not asked of the face: many faces
+	   carry small capitals for Latin letters alone, so on those (the
+	   machine's, before the app shipped its own) the Russian label
+	   stayed lower-case beside an English one in small capitals. They are the size of the line they
 	   stand on, the scale's smallest step, like the length on the tile
 	   beside them: set at two thirds of it they were 8px, too small to
 	   read. The space between letters is the line's. */
@@ -4170,10 +4186,13 @@
 	   spotlight engages decisively; the dim-out is the longer 1.4s
 	   transition on `.ep-tile` itself, so when the highlight class
 	   clears the surrounding tiles fade back up gradually instead of
-	   snapping. */
+	   snapping. The rule sets only the opacity's duration, which
+	   `.ep-tile`'s own list reads, rather than a list of its own: a
+	   transition list is replaced whole, and a dimmed tile keeps easing
+	   its hover lift and edge. */
 	.ep-grid:has(li.ep-highlight) li:not(.ep-highlight) .ep-tile {
 		opacity: 0.35;
-		transition: opacity 0.4s var(--ease-out-soft);
+		--spotlight-fade: 0.4s;
 	}
 
 	/* Jump highlight: when the user submits the Jump field, the matching

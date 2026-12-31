@@ -54,6 +54,23 @@ describe('asAvailability', () => {
 		});
 	});
 
+	it("reads a card's check that could reach no source as one that did not answer, and says so apart", () => {
+		const unreached = asAvailability(
+			offer({ available: false, episode_count: null, unsettled: 'unreachable' }),
+			VERSION_KINDS
+		);
+		expect(unreached.unsettled).toBe('unanswered');
+		expect(unreached.unreached).toBe(true);
+		for (const unsettled of ['unanswered', 'refused'] as const) {
+			const read = asAvailability(
+				offer({ available: false, episode_count: null, unsettled }),
+				VERSION_KINDS
+			);
+			expect(read.unsettled).toBe(unsettled);
+			expect('unreached' in read).toBe(false);
+		}
+	});
+
 	it('hands the pages the runs past a gap, every run held back and the joined files', () => {
 		const joined = offer({
 			episode_count: 4,

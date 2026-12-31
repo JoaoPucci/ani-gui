@@ -111,3 +111,16 @@ test("the launch's own video site stand-ins are the ones the app asks", () => {
   );
   assert.equal(env.ANI_GUI_TEST_VIDEO_SITES, named);
 });
+
+test("an AniList stand-in inherited from the shell does not reach the app", () => {
+  const env = appEnv({ ANI_GUI_TEST_ANILIST: "http://127.0.0.1:1" }, { proxyOrigin: ORIGIN });
+  assert.equal("ANI_GUI_TEST_ANILIST" in env, false);
+});
+
+test("the launch's own AniList stand-in is the one the app asks", () => {
+  const env = appEnv(
+    { ANI_GUI_TEST_ANILIST: "http://127.0.0.1:9" },
+    { proxyOrigin: ORIGIN, anilist: "http://127.0.0.1:2" }
+  );
+  assert.equal(env.ANI_GUI_TEST_ANILIST, "http://127.0.0.1:2");
+});

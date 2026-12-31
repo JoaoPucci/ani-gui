@@ -674,7 +674,12 @@ async fn put_settings(
 static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 async fn delete_cache(State(state): State<Arc<AppState>>) -> Result<StatusCode, AniError> {
-    crate::cache::meta_cache_clear(&state.cache_pool)?;
+    // With the history held: a play stores its mapping and then the
+    // mark saying so, and a clear between the two would take the
+    // mapping for a guess.
+    crate::history::guard::hold(&state.history_path, |_| {
+        crate::cache::clear::clear_fetched(&state.cache_pool)
+    })?;
     // The sources' holes and joins went with it.
     crate::sources::kept_revision::moved();
     Ok(StatusCode::NO_CONTENT)
@@ -1217,6 +1222,10 @@ mod history_guessed_from_tests;
 mod history_unreachable_tests;
 
 #[cfg(test)]
+#[path = "mark_watched_log_test.rs"]
+mod mark_watched_log_tests;
+
+#[cfg(test)]
 #[path = "mark_watched_outcome_test.rs"]
 mod mark_watched_outcome_tests;
 
@@ -1295,6 +1304,10 @@ mod wire_contract_tests;
 #[cfg(test)]
 #[path = "facts_header_test.rs"]
 mod facts_header_tests;
+
+#[cfg(test)]
+#[path = "clear_cache_test.rs"]
+mod clear_cache_tests;
 
 #[cfg(test)]
 mod tests {

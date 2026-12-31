@@ -362,3 +362,6 @@ async fn with_the_switch_off_a_dub_play_counts_nothing_and_tells_no_check() {
     assert!(answer.get("dub_check").is_none(), "{answer}");
     assert!(!install::path_in(&seated.state.state_dir).exists());
 }
+
+#[path = "play_routes_fake_dub_test.rs"]
+mod fake_dub;

@@ -48,8 +48,8 @@ use super::waiting::Waiting;
 /// during runtime teardown is exactly when blocking tasks no longer
 /// start, and a removal and a directory removal are no heavier than
 /// the open that took the lock. On Windows a delete that something
-/// else's handle refuses is tried again for a few tens of milliseconds,
-/// on the blocking pool rather than here, which is also where they are
+/// else's handle refuses is tried again for a couple of seconds, on
+/// the blocking pool rather than here, which is also where they are
 /// lost if the runtime is already tearing down (see
 /// [`super::remove::remove_lock_file`] for why that is harmless).
 #[derive(Debug)]
