@@ -37,12 +37,24 @@
  *     window size, the smallest (a later visit answers it from what was
  *     kept, and has no between). A show
  *     watched to its last episode names that one again ("Replay ·
- *     Episode 12"). With the switch on, a Play that
- *     turns out held says so on a second line, and the placeholder and
- *     every Play keep room for it. Walked at the smallest window and
- *     the largest, with two moves pinned as measured: Spanish and
- *     Portuguese wrap the held words onto a third line at the smallest
- *     window, and held episodes' tiles grow (./episode-meta-fit).
+ *     Episode 12"), and so does an airing show watched to its last
+ *     aired one: the check counts 12 episodes, Kitsu announces 24, 10
+ *     have aired, and Play names the 10th again rather than an 11th that has not
+ *     aired. With the switch on, a Play that turns out held says so on
+ *     a second line, and the placeholder and every Play keep room for
+ *     it. Walked at the smallest window and the largest, with three
+ *     moves pinned as measured: Spanish and Portuguese wrap the held
+ *     words onto a third line at the smallest window, held episodes'
+ *     tiles grow (./episode-meta-fit), and, with the switch off, a
+ *     Play that could not ask where it goes says so on
+ *     a second line that no placeholder kept room for. That last move
+ *     is intended: with the switch off no Play keeps room for a second
+ *     line. It is walked in all four languages and pinned per window
+ *     size as measured (at the largest the show's title, centred
+ *     beside the poster, rises by half a pixel with it). With the
+ *     switch on the second line's room is kept, and only the third
+ *     line Spanish and Portuguese wrap onto at the smallest window
+ *     moves the row, as a held Play's words do.
  *   - A show's page while its episodes are read: the episode list's
  *     heading row is as tall without its jump field as with it, and
  *     the list's placeholder holds as many tiles as the page shows
@@ -183,7 +195,26 @@ type Launch = {
 	 *  count the catalogue answers for it (12 unless said). */
 	watched?: number;
 	count?: number;
+	/** The show is airing: Kitsu announces 24 episodes, and the
+	 *  schedule says this many have aired, the next one a year off. */
+	aired?: number;
+	/** Where Play goes cannot be asked: every steps question is
+	 *  refused, so the page says it could not check. */
+	stepsDown?: boolean;
 };
+
+/** Play's label replaying `episode`, in `locale`, as a pattern. */
+function replayOf(locale: string, episode: number): RegExp {
+	const file = path.join(__dirname, '..', '..', 'frontend', 'messages', locale, 'detail.json');
+	const text = (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, string>)
+		.play_button_replay;
+	if (typeof text !== 'string') throw new Error(`no detail.play_button_replay in ${locale}`);
+	const label = text.replace('{episode}', String(episode));
+	return new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+}
+
+/** When an airing show's next episode airs: a year off. */
+const AIRS_AT = Math.floor(Date.UTC(new Date().getUTCFullYear() + 1, 8, 28, 12) / 1000);
 
 async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplication) => void) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-e2e-land-in-place-${process.pid}-${Date.now()}`);
@@ -206,10 +237,21 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		const j = (b: unknown) =>
 			answer(r, { status: 200, contentType: 'application/json', body: JSON.stringify(b) });
 		await held.pass(p);
+		if (p === '/api/availability/steps' && l.stepsDown) return r.abort('connectionrefused');
 		if (p === '/api/app-info') return j(appInfo);
 		if (p === '/api/settings') return j({ ...defaultSettings, locale: l.locale });
 		if (p.startsWith('/api/image')) return answer(r, { status: 503 });
-		if (p === `/api/kitsu/anime/${show.id}`) return j(show);
+		if (p === `/api/kitsu/anime/${show.id}`) {
+			return j(l.aired ? { ...show, status: 'current', episode_count: 24 } : show);
+		}
+		if (p === `/api/kitsu/airing/${show.id}` && l.aired) {
+			return j({
+				aired: l.aired,
+				next_episode: l.aired + 1,
+				next_airing_at: AIRS_AT,
+				upcoming: [{ episode: l.aired + 1, airing_at: AIRS_AT }]
+			});
+		}
 		if (p === `/api/kitsu/episodes/${show.id}`) return j(episodes);
 		if (p === `/api/kitsu/anime/${shortShow.id}`) return j(shortShow);
 		// Kitsu's pages are 20 episodes long: all 14 are on its first.
@@ -357,12 +399,13 @@ function mark(page: Page, from: string) {
 }
 
 /** A move a case is known to make: what stood below the box the
- *  marking started from moves down by `row`, pinned as measured; and,
+ *  marking started from moves down by `row`, pinned as measured, and
+ *  the show's title (`heading`) by `title`; and,
  *  with `heldTiles`, what stood below a row of episode tiles holding
  *  one that turns out held moves down by as much as that tile grew,
  *  for each such row above it (how much a held tile may grow is
  *  ./episode-meta-fit's to pin). */
-type Pinned = { row: number; heldTiles: boolean };
+type Pinned = { row: number; heldTiles: boolean; title?: number };
 const STAYS: Pinned = { row: 0, heldTiles: false };
 
 /** What moved since `mark` other than as pinned, among the boxes still
@@ -505,7 +548,8 @@ type Case = {
 	 *  times `by`. */
 	taller?: { box: string; than: string; by: number; says: string; at?: number };
 	/** The show page's title, above the walked boxes, is compared too:
-	 *  it stays, between the stages and once landed. */
+	 *  it stays between the stages, and once landed but by `pinned`'s
+	 *  `title`. */
 	heading?: boolean;
 	/** Laid out but never drawn: no words under it are visible while
 	 *  held (and under `then.undrawn` between the two stages). */
@@ -592,7 +636,9 @@ const CASES: Case[] = [
 	// goes once the catalogue's count is in and where it goes is
 	// answered, the next episode when it plays (12 counted), and stays
 	// put between the two answers too. Watched to its 12th of 12, Play
-	// names the 12th again. With the switch off, a count of 7 caps it;
+	// names the 12th again; so it does for an airing show watched to
+	// the last episode aired, the 10th, though Kitsu announces 24. With
+	// the switch off, a count of 7 caps it;
 	// with the switch on, it holds the episode, and Play says so on a
 	// second line. In each language, at the smallest window and the
 	// largest, nothing under the row moves, with two moves pinned as
@@ -606,12 +652,13 @@ const CASES: Case[] = [
 				[
 					{ watched: 8, count: 12 },
 					{ watched: 8, count: 7 },
-					{ watched: 12, count: 12 }
+					{ watched: 12, count: 12 },
+					{ watched: 10, count: 12, aired: 10 }
 				] as const
 			).map(
-				({ watched, count }): Case => ({
-					title: `a show's buttons, Play naming an episode, ${watched} watched, ${count} counted, in ${locale}${label}`,
-					launch: { locale, on, watched, count },
+				({ watched, count, ...more }): Case => ({
+					title: `a show's buttons, Play naming an episode, ${watched} watched, ${count} counted${'aired' in more ? `, airing with ${more.aired} aired of 24` : ''}, in ${locale}${label}`,
+					launch: { locale, on, watched, count, ...more },
 					sizes: [
 						[960, 600],
 						[1920, 1080]
@@ -638,7 +685,10 @@ const CASES: Case[] = [
 						on && count === 7
 							? '.actions button.btn-held'
 							: '.actions button.btn:not(:has(.play-sizer))',
-					says: /\d/,
+					// The airing show's Play names the 10th again ("Replay ·
+					// Episode 10"), not an 11th that has not aired: the check
+					// counts 12, so only the aired count stops it.
+					says: 'aired' in more ? replayOf(locale, 10) : /\d/,
 					pinned:
 						on && count === 7
 							? (width) => ({
@@ -648,6 +698,44 @@ const CASES: Case[] = [
 							: undefined
 				})
 			)
+		)
+	),
+	// Where Play goes cannot be asked: past its short waits Play says so
+	// on a second line ("Couldn't check right now · Check again"). With
+	// the switch on, the room kept for a held line holds it, and only
+	// the third line Spanish and Portuguese wrap onto at the smallest
+	// window moves the row. With it off no Play keeps that room, which
+	// is intended, and the row grows by the line, pinned as measured.
+	...SWITCH_STATES.flatMap(({ on, label }) =>
+		(['en', 'es-419', 'pt-BR', 'ru'] as const).map(
+			(locale): Case => ({
+				title: `a show's buttons, Play saying it could not check, in ${locale}${label}`,
+				launch: { locale, on, watched: 8, count: 12, stepsDown: true },
+				sizes: [
+					[960, 600],
+					[1920, 1080]
+				],
+				url: '/anime/42',
+				hold: [/^\/api\/availability$/],
+				waiting: '.actions-loading',
+				undrawn: '.action-skel',
+				heading: true,
+				landed: '.actions button.btn:has(.play-held)',
+				// With the switch off the second line grows the row: 6.5px at
+				// the smallest window, 6px at the largest, where the row
+				// stands at another fraction of a pixel and the title,
+				// centred beside the poster, rises by half a pixel. Spanish
+				// and Portuguese at the smallest window wrap the words onto a
+				// third line, 12px more, with the switch on as well (as a held
+				// Play's words do above).
+				pinned: (width) => {
+					const third = width === 960 && (locale === 'es-419' || locale === 'pt-BR') ? 12 : 0;
+					if (on) return { row: third, heldTiles: false };
+					return width === 960
+						? { row: 6.5 + third, heldTiles: false }
+						: { row: 6, heldTiles: false, title: -0.5 };
+				}
+			})
 		)
 	),
 	{
@@ -744,8 +832,11 @@ for (const c of CASES) {
 				// second's, what it draws between the two stays. (A visit
 				// after the first may answer it from what was kept, and
 				// then there is no between.)
+				// (A Play that cannot ask says so only past its short waits.)
 				await expect
-					.poll(async () => held.askedAt(1) > 0 || (await landed.isVisible()))
+					.poll(async () => held.askedAt(1) > 0 || (await landed.isVisible()), {
+						timeout: c.launch.stepsDown ? 30_000 : undefined
+					})
 					.toBe(true);
 				if (c.then && held.askedAt(1) > 0) {
 					betweens += 1;
@@ -787,7 +878,9 @@ for (const c of CASES) {
 				}
 				expect(await moved(page, c.pinned?.(width)), `at ${width}x${height}`).toEqual([]);
 				if (title !== null) {
-					expect(await titleTop(page), `the title at ${width}x${height}`).toBe(title);
+					expect(await titleTop(page), `the title at ${width}x${height}`).toBe(
+						title + (c.pinned?.(width).title ?? 0)
+					);
 				}
 				expect(await searchBox(page), `the search field at ${width}x${height}`).toEqual(search);
 				if (before) expect(await frame(page), `at ${width}x${height}`).toEqual(before);
