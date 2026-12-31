@@ -29,8 +29,8 @@
 //! which is exactly today's behavior.
 //!
 //! The store is a TSV file BESIDE the history file, not a cache row:
-//! the diagnostics clear (or a deleted XDG cache dir) wipes the
-//! database outright, and the translation has to outlive that — it
+//! a deleted XDG cache dir takes the database outright, and the
+//! translation has to outlive that — it
 //! must live exactly as long as the rows it makes readable.
 
 use crate::app::AppState;

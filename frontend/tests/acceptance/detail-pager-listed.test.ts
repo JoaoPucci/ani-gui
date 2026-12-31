@@ -321,6 +321,11 @@ const unaired = () =>
 	Array.from(target.querySelectorAll('[data-ep-num]'))
 		.filter((e) => e.querySelector('.ep-tile-unaired'))
 		.map((e) => Number(e.getAttribute('data-ep-num')));
+/** The tiles drawn dimmed, as an episode to check again. */
+const dimmed = () =>
+	Array.from(target.querySelectorAll('[data-ep-num]'))
+		.filter((e) => e.querySelector('.ep-tile-recheck'))
+		.map((e) => Number(e.getAttribute('data-ep-num')));
 const range = () => (target.querySelector('.ep-range')?.textContent ?? '').trim();
 async function press(button: HTMLButtonElement | null) {
 	expect(button?.disabled).toBe(false);
@@ -395,6 +400,18 @@ for (const on of [false, true]) {
 			// reads ahead.
 			const lastPage = Math.ceil(Math.max(...show.listed) / 12);
 			expect(Math.max(...asked)).toBeLessThanOrEqual(Math.ceil(((lastPage + 1) * 12) / KITSU_PAGE));
+		});
+
+		it("dims the tiles past the source's count, and none within it", async () => {
+			await open(on, { listed: seq(1, 24), announced: 24, count: 12 });
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(dimmed()).toEqual([]);
+			await press(next());
+			expect(tiles()).toEqual(seq(13, 24));
+			expect(dimmed()).toEqual(seq(13, 24));
+			await press(previous());
+			expect(tiles()).toEqual(seq(1, 12));
+			expect(dimmed()).toEqual([]);
 		});
 
 		it('ends at the last episode of a list no count is known for', async () => {

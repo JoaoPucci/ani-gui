@@ -8,17 +8,21 @@ use crate::sources::by_number::site::Pages;
 use crate::sources::Audio;
 
 /// A site that answers from what it was told it holds, and logs each
-/// request as the entry and episode asked.
+/// request it answers as the entry and episode asked, and each it
+/// refuses as the episode.
 #[derive(Default)]
 pub(crate) struct StoodIn {
     /// The entry and its episodes the site holds, in every audio;
     /// `None` for everything.
-    holding: Option<(u32, Vec<u32>)>,
+    holding: std::sync::Mutex<Option<(u32, Vec<u32>)>>,
     asked: std::sync::Mutex<Vec<(u32, u32)>>,
     /// A history the site clears as its next resolve is out.
     clearing: std::sync::Mutex<Option<std::sync::Weak<crate::app::AppState>>>,
-    /// Episodes whose pages answer with a server error.
-    failing: std::sync::Mutex<Vec<u32>>,
+    /// Episodes whose pages answer with an error status, and the status.
+    failing: std::sync::Mutex<Vec<(u32, u16)>>,
+    /// The episodes whose pages it refused, in order: a refused request
+    /// is not in [`Self::asked`].
+    refused: std::sync::Mutex<Vec<u32>>,
     /// Where its streams are served from; `https://cdn.invalid` when
     /// unset.
     serving_at: Option<String>,
@@ -31,18 +35,46 @@ impl StoodIn {
     /// nothing else.
     pub(crate) fn holding(entry: u32, episodes: impl IntoIterator<Item = u32>) -> Self {
         Self {
-            holding: Some((entry, episodes.into_iter().collect())),
+            holding: std::sync::Mutex::new(Some((entry, episodes.into_iter().collect()))),
             ..Self::default()
         }
     }
 
-    /// Answers the pages of `episode` with a server error from now on.
-    pub(crate) fn failing_at(&self, episode: u32) {
-        self.failing.lock().expect("hook").push(episode);
+    /// Holds episodes `episodes` of entry `entry` from now on, and
+    /// nothing else, as a site that has since added them would.
+    pub(crate) fn now_holding(&self, entry: u32, episodes: impl IntoIterator<Item = u32>) {
+        *self.holding.lock().expect("hook") = Some((entry, episodes.into_iter().collect()));
     }
 
-    fn fails(&self, episode: u32) -> bool {
-        self.failing.lock().expect("hook").contains(&episode)
+    /// Answers the pages of `episode` with a server error from now on.
+    pub(crate) fn failing_at(&self, episode: u32) {
+        self.refusing_at(episode, 503);
+    }
+
+    /// Answers the pages of `episode` with `status` from now on.
+    pub(crate) fn refusing_at(&self, episode: u32, status: u16) {
+        self.failing.lock().expect("hook").push((episode, status));
+    }
+
+    /// The status the pages of `episode` answer with, when they fail,
+    /// the refusal logged.
+    fn fails(&self, episode: u32) -> Option<u16> {
+        let status = self
+            .failing
+            .lock()
+            .expect("hook")
+            .iter()
+            .find(|(at, _)| *at == episode)
+            .map(|(_, status)| *status);
+        if status.is_some() {
+            self.refused.lock().expect("log").push(episode);
+        }
+        status
+    }
+
+    /// The episodes whose pages it refused, in order.
+    pub(crate) fn refused(&self) -> Vec<u32> {
+        self.refused.lock().expect("log").clone()
     }
 
     /// Clears `state`'s history as the site's next resolve is out, as
@@ -73,6 +105,8 @@ impl StoodIn {
     fn holds(&self, entry: u32, episode: u32) -> bool {
         self.asked.lock().expect("log").push((entry, episode));
         self.holding
+            .lock()
+            .expect("hook")
             .as_ref()
             .is_none_or(|(held, episodes)| *held == entry && episodes.contains(&episode))
     }
@@ -81,8 +115,8 @@ impl StoodIn {
 #[async_trait::async_trait]
 impl Pages for StoodIn {
     async fn has(&self, entry: u32, episode: u32, _audio: Audio) -> Result<bool, AniError> {
-        if self.fails(episode) {
-            return Err(AniError::Upstream { status: 503 });
+        if let Some(status) = self.fails(episode) {
+            return Err(AniError::Upstream { status });
         }
         Ok(self.holds(entry, episode))
     }
@@ -99,10 +133,10 @@ impl Pages for StoodIn {
         if let Some(state) = clearing.and_then(|state| state.upgrade()) {
             crate::commands::history_clear(&state).expect("cleared");
         }
-        if self.fails(episode) {
+        if let Some(status) = self.fails(episode) {
             return Err(Staged {
                 stage: crate::scraper::direct::Stage::Page,
-                error: AniError::Upstream { status: 503 },
+                error: AniError::Upstream { status },
             });
         }
         let base = self.serving_at.as_deref().unwrap_or("https://cdn.invalid");

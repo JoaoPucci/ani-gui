@@ -46,13 +46,15 @@ export const SETTINGS = { locale: 'en', use_custom_player_controls: true } as co
 /**
  * Launches the app on a scratch profile with the switch on (or off,
  * for a spec that holds the contrast) and the sites stood in by
- * `sites`, checks the window was opened with the switch in that state,
- * and writes the catalogue's rows for SHOW. `before` runs on the app
+ * `sites`, or by none for `null`: the backend then asks the sites'
+ * own hosts, which the launch's proxy refuses and records. It checks
+ * the window was opened with the switch in that state, and writes the
+ * catalogue's rows for SHOW. `before` runs on the app
  * once it is launched and before its window is awaited (a main-process
  * stub, say).
  */
 export async function launchOnSources(
-	sites: VideoSites,
+	sites: VideoSites | null,
 	{
 		on = true,
 		before
@@ -70,7 +72,11 @@ export async function launchOnSources(
 			XDG_DATA_HOME: path.join(profile, 'data'),
 			ANI_GUI_UNATTENDED: '1'
 		},
-		{ profile, videoSites: sites.named, ...(flagsFile ? { flagsFile } : {}) }
+		{
+			profile,
+			...(sites ? { videoSites: sites.named } : {}),
+			...(flagsFile ? { flagsFile } : {})
+		}
 	);
 	await before?.(app);
 	const page = await appWindow(app);
