@@ -21,8 +21,9 @@ export interface ChangeShowDeps {
 	 *  read or a read again out, or left until the audio is known, or
 	 *  the source's answer it is read with is out. */
 	refreshing: () => boolean;
-	/** Waits, busy, for that; whether the press still holds the
-	 *  page after (no navigation away, no other action owning it). */
+	/** Waits, busy, for that; whether the press may go on: no
+	 *  navigation away, no other action owning the page, and what Play
+	 *  goes on from in by the bound ($lib/detail/row-wait). */
 	rowSettled: () => Promise<boolean>;
 	/** Opens the picker, reading the episode as the page has it now. */
 	open: () => void;

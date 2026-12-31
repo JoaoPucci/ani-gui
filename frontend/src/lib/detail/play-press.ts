@@ -13,7 +13,9 @@ export interface PlayPressDeps<S extends { resume: { episode: number } }> {
 	held: () => boolean;
 	/** Whether the row Play goes on from is being read, first or again. */
 	refreshing: () => boolean;
-	/** Waits for that, busy; whether the press still holds the page. */
+	/** Waits for that, busy; whether the press may go on: it still
+	 *  holds the page, no other action owns it, and what Play goes on
+	 *  from is in by the bound ($lib/detail/row-wait). */
 	rowSettled: () => Promise<boolean>;
 	/** Whether the page has what Play reads before it names an episode. */
 	known: () => boolean;
@@ -38,8 +40,9 @@ export interface PlayPressDeps<S extends { resume: { episode: number } }> {
 	start: (episode: number, place?: number) => void;
 }
 
-/** Play pressed: nothing while it has nothing to act on; once a row
- *  being read again has settled (and the press still holds the page),
+/** Play pressed: nothing while it has nothing to act on, nor when the
+ *  row being read, first or again, is not in by the wait's bound or the
+ *  press no longer holds the page; once it has settled,
  *  nothing either when the settings the press waited for have turned
  *  the audio to one the source does not list, or the page lacks what
  *  Play reads; else the episode is asked for and played

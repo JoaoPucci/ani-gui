@@ -1271,7 +1271,8 @@
 	// the listing that can put the row's numbering right.
 	// The warms whose answer has asked the resume row to be read again.
 	const warmsAnswered = new WeakSet<Promise<unknown>>();
-	/** How long a click waits on the resume row being read again. */
+	/** How long a click waits on what Play goes on from: the resume row's
+	 *  first read or a read of it again, and the lookup it is read with. */
 	const RESUME_WAIT_MS = 15_000;
 	// Once the row has arrived and the lookup has answered, in either
 	// order.
