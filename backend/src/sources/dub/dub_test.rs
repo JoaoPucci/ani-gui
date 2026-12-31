@@ -1155,3 +1155,6 @@ async fn an_examination_that_read_no_master_declares_nothing() {
     let seen = examined(&pool, &source, false).await;
     assert_eq!(seen.declared, None);
 }
+
+#[path = "dub_table_test.rs"]
+mod table;
