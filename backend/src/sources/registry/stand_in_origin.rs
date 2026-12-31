@@ -4,7 +4,7 @@
 /// http origin on this machine: scheme `http`, a loopback host
 /// (`127.0.0.1`, `[::1]` or `localhost`), no user, path, query or
 /// fragment beyond a trailing slash.
-pub(super) fn loopback_origin(origin: &str) -> Result<String, String> {
+pub(crate) fn loopback_origin(origin: &str) -> Result<String, String> {
     let refused = |why: &str| Err(format!("{origin:?} {why}"));
     let Ok(url) = url::Url::parse(origin) else {
         return refused("is not an origin");

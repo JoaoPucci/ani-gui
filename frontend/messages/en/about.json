@@ -13,7 +13,7 @@
 	"donate_copied_toast": "Address copied to clipboard.",
 	"donate_copy_failed_toast": "Couldn't access the clipboard. Copy the address by hand.",
 	"section_assets_title": "Assets",
-	"section_assets_hint": "Animations and illustrations",
+	"section_assets_hint": "Animations, illustrations and fonts",
 	"section_bundled_tools_title": "Tools the app runs",
 	"section_bundled_tools_hint": "Shipped with the app, or installed alongside it",
 	"section_license_title": "License",
@@ -32,6 +32,10 @@
 	"install_download_source_link": "{name} {version} source code",
 	"asset_note_lottie_loading": "Plays while an episode loads and during other waits.",
 	"asset_name_lottie_loading": "Loading animation (LottieFiles)",
+	"asset_note_font_fraunces": "Titles, headings and the logo.",
+	"asset_note_font_inter": "Most of the app's text.",
+	"asset_note_font_plex_mono": "Small labels and numbers.",
+	"asset_note_font_literata": "Russian letters in headings.",
 	"section_in_this_version_title": "In this version",
 	"section_in_this_version_hint": "The tips about what is new"
 }

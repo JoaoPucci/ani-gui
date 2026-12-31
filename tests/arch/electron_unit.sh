@@ -24,8 +24,8 @@
 #   - a step whose `run` is exactly `pnpm test`, with
 #     `working-directory: electron`, no `shell` and no
 #     `continue-on-error`, and an `if` that is either absent or exactly
-#     `needs.filter.outputs.relevant == 'true'` (the gate every step
-#     of that workflow shares).
+#     `needs.filter.outputs.relevant == 'true'` (the gate the steps of
+#     those jobs carry, since they take none at job level).
 #
 # What this does NOT check: what `pnpm test` runs (electron/package.json
 # owns that, and both platforms read the same script), whether the

@@ -110,6 +110,37 @@ fn single_video_is_a_film_or_a_finished_entry_one_episode_long() {
     assert!(!single_video(Some("special"), None, Some("finished")));
 }
 
+/// One vector of the shared single-video table.
+#[derive(serde::Deserialize)]
+struct SingleVideoVector {
+    subtype: Option<String>,
+    episodes: Option<u32>,
+    status: Option<String>,
+    single: bool,
+}
+
+/// The rule answers every vector of the table the renderer's
+/// `isSingleVideo` is held to (`tests/fixtures/single-video/`), so the
+/// two cannot drift apart.
+#[test]
+fn single_video_answers_the_shared_table() {
+    let vectors: Vec<SingleVideoVector> = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/single-video/vectors.json"
+    ))
+    .expect("the shared single-video vectors parse");
+    assert!(vectors.len() >= 500, "the table is all there");
+    for v in &vectors {
+        assert_eq!(
+            single_video(v.subtype.as_deref(), v.episodes, v.status.as_deref()),
+            v.single,
+            "subtype {:?}, {:?} episodes, status {:?}",
+            v.subtype,
+            v.episodes,
+            v.status
+        );
+    }
+}
+
 #[test]
 fn finale_card_names_the_next_entry_at_the_end_of_a_single_video_kitsu_counts_as_several() {
     let got = card("bleach", "43078", Linked, 1.0, Some(&single(Some(13)))).expect("a card");

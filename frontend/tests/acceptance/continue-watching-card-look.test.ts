@@ -517,6 +517,63 @@ describe('Continue Watching card artwork', () => {
 	});
 
 	it.each([false, true])(
+		'on a first visit, shows no artwork, name or episode until its check lands, then all three at once (switch on: %s)',
+		async (on) => {
+			const flags = (window as unknown as { aniGui?: { flags?: Record<string, boolean> } }).aniGui;
+			if (on) {
+				(window as unknown as { aniGui?: unknown }).aniGui = {
+					...flags,
+					flags: { ...flags?.flags, video_sources: true }
+				};
+			}
+			try {
+				// The visit's check of the row is held; nothing was drawn before.
+				factsSeen(`first-visit-check-${on}-before`);
+				factsSeen(`first-visit-check-${on}`);
+				const check = held<void>();
+				const isCheck = (f: { method: string; path: string }) =>
+					f.method === 'POST' && f.path === '/api/availability';
+				server.use(
+					http.post(`${API_BASE}/api/availability`, async () => {
+						await check.answer;
+					}),
+					...rowHandlers()
+				);
+				const looks = watchLooks();
+				app = mount(HomePage, { target });
+				await until(() => resumeButton() !== null, 'the card to be matched');
+				await until(() => fetches.sent.some(isCheck), "the card's check");
+				// Every other read the visit sent is in and drawn: what the card
+				// shows now it shows until the check lands.
+				await fetches.settled('every read but the check', { except: isCheck });
+				await afterRead();
+				expect(look()).toBe('pending');
+				expect(image()).toBeNull();
+				expect(cell()?.querySelector('.resume-show')?.textContent?.trim()).toBe('');
+				expect(cell()?.textContent).not.toContain('Episode title 4');
+				expect(cell()?.querySelector('.resume-ep-tag')).toBeNull();
+				expect(resumeButton()?.getAttribute('aria-busy')).toBe('true');
+
+				check.release();
+				await until(
+					() => cell()?.textContent?.includes('Episode title 4') === true,
+					'the card to name its episode'
+				);
+				expect(resumeButton()?.getAttribute('aria-busy')).toBe('false');
+				looks.stop();
+				// From the skeleton straight to the still, the name and the
+				// episode together: no state in between draws one of them alone.
+				expect(looks.seen).toEqual([
+					'pending | - |',
+					`image | ${THUMB} | Cowboy Bebop Episode title 4`
+				]);
+			} finally {
+				(window as unknown as { aniGui?: unknown }).aniGui = flags;
+			}
+		}
+	);
+
+	it.each([false, true])(
 		'keeps its remembered artwork on a return to Home, naming no episode, until its check lands (switch on: %s)',
 		async (on) => {
 			const flags = (window as unknown as { aniGui?: { flags?: Record<string, boolean> } }).aniGui;

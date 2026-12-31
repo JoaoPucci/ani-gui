@@ -4141,10 +4141,10 @@
 		:is(.ep-frame-num-key, .ep-frame-num-val) {
 		color: var(--bone-400);
 	}
-	/* Capitals, the text's own and not asked of the face: the app ships
-	   no font, and many faces carry small capitals for Latin letters
-	   alone, so on those the Russian label stayed lower-case beside an
-	   English one in small capitals. They are the size of the line they
+	/* Capitals, the text's own and not asked of the face: many faces
+	   carry small capitals for Latin letters alone, so on those (the
+	   machine's, before the app shipped its own) the Russian label
+	   stayed lower-case beside an English one in small capitals. They are the size of the line they
 	   stand on, the scale's smallest step, like the length on the tile
 	   beside them: set at two thirds of it they were 8px, too small to
 	   read. The space between letters is the line's. */
