@@ -4,9 +4,9 @@
 //! instead of asking AniList again. So does a held-back detail's retry,
 //! which runs on a copy of the state, though a page never waits on a
 //! lookup a retry leads ([`crate::commands::FillLookups`]). Each lookup
-//! goes through the
-//! banner lane ([`crate::meta::anilist_media::banner_coalesced`]) as a
-//! background fill. Nothing is remembered once the answer is out:
+//! goes through the banner lane
+//! ([`crate::meta::anilist_media::banner_coalesced`]) as a background
+//! fill, or a retry's as a retry. Nothing is remembered once the answer is out:
 //! whatever keeps it is the caller's business.
 
 use crate::app::AppState;
@@ -27,7 +27,7 @@ pub(crate) async fn banner_for_show(
     // held-fill retry's copy of the state joins a lookup (never the
     // reverse: `fill_lookups::run_one_way`), while two states (two
     // tests) never share.
-    let shared = shared_key(kitsu_id, anilist_base);
+    let shared = crate::commands::fill_lookups::key(kitsu_id, anilist_base);
     let lane = crate::commands::strip_warm::fill_lane(state, anilist_base);
     let lookup = || async {
         let ids = crate::commands::external_ids::external_ids_for(state, kitsu_id).await?;
@@ -52,12 +52,6 @@ pub(crate) async fn banner_for_show(
     crate::commands::fill_lookups::run_one_way(&state.fill_lookups.banners, shared, lookup).await
 }
 
-/// The key a show's banner lookup is shared under, within its state:
-/// per endpoint and show.
-fn shared_key(kitsu_id: &str, anilist_base: Option<&str>) -> String {
-    format!("{}\u{0}{kitsu_id}", anilist_base.unwrap_or(""))
-}
-
 /// How many callers wait on the banner lookup of `kitsu_id` a page or
 /// the warm of `state` leads now, beside the one running it.
 #[cfg(test)]
@@ -65,5 +59,5 @@ pub(crate) fn sharing(state: &AppState, kitsu_id: &str, anilist_base: Option<&st
     state
         .fill_lookups
         .banners
-        .sharing(&shared_key(kitsu_id, anilist_base))
+        .sharing(&crate::commands::fill_lookups::key(kitsu_id, anilist_base))
 }

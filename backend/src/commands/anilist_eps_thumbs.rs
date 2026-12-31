@@ -88,7 +88,7 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
     // state, and a held-fill retry's copy of the state joins a lookup
     // (never the reverse: `fill_lookups::run_one_way`), while two states
     // (two tests) never share.
-    let shared = shared_key(kitsu_id, anilist_base);
+    let shared = crate::commands::fill_lookups::key(kitsu_id, anilist_base);
     let lookup = || thumbs_for_show_once(state, kitsu_id, anilist_base);
     let (listing, held) =
         crate::commands::fill_lookups::run_one_way(&state.fill_lookups.thumbs, shared, lookup)
@@ -117,19 +117,14 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
     listing
 }
 
-/// The key a show's thumbnail lookup is shared under, within its state.
-fn shared_key(kitsu_id: &str, anilist_base: Option<&str>) -> String {
-    format!("{}\u{0}{kitsu_id}", anilist_base.unwrap_or(""))
-}
-
 /// How many callers wait on the lookup of `kitsu_id`'s listing a page
-/// of `state` leads now, beside the one running it.
+/// or the strip's warm of `state` leads now, beside the one running it.
 #[cfg(test)]
 pub(crate) fn sharing(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) -> usize {
     state
         .fill_lookups
         .thumbs
-        .sharing(&shared_key(kitsu_id, anilist_base))
+        .sharing(&crate::commands::fill_lookups::key(kitsu_id, anilist_base))
 }
 
 /// What [`thumbs_for_show_once`] answers: the listing, and AniList's

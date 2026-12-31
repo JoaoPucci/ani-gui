@@ -38,12 +38,24 @@ impl FillLookups {
     }
 }
 
+/// The key a show's fill lookup is shared under, within its state: per
+/// AniList endpoint (a test seam; production passes `None`) and show.
+pub(crate) fn key(kitsu_id: &str, anilist_base: Option<&str>) -> String {
+    format!("{}\u{0}{kitsu_id}", anilist_base.unwrap_or(""))
+}
+
+/// The key a lookup a retry leads runs under, for the lookup a page
+/// would run under `key`: one no page's key can be.
+fn retry_led(key: &str) -> String {
+    format!("retry:{key}")
+}
+
 /// Run `start` under `key` in `lookups`, or take the answer of the
 /// lookup already running under it, shared one way for a held-back
 /// fill's retry ([`Class::Retry`]): a retry takes the answer of a
 /// lookup already out under `key`, while one it leads runs under a key
-/// of its own, which no other caller looks under. Its AniList request
-/// goes at a retry's rank, which stands back for every other request
+/// of its own, which no page looks under. Its AniList request goes at a
+/// retry's rank, which ranks behind every page and background request
 /// and is refused where a page's would be sent, and a page handed that
 /// refusal would be served without its fill. For the fill lookups here
 /// and for the detail reads ([`crate::commands::DetailReads`]), whose
@@ -55,8 +67,9 @@ where
     Fut: Future<Output = V>,
 {
     if current_class() == Class::Retry {
-        let led = format!("retry:{key}");
-        lookups.run_joining(Some(&key), led, start).await
+        lookups
+            .run_joining(Some(&key), retry_led(&key), start)
+            .await
     } else {
         lookups.run(key, start).await
     }
