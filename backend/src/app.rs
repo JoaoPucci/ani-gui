@@ -108,6 +108,9 @@ pub struct AppState {
     /// sent to replace for the row's whole TTL. Process-wide; cloned
     /// `Arc` is cheap.
     pub availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes,
+    /// The reads of shows' ids in flight ([`crate::commands::IdsReads`]),
+    /// shared with every copy of the state.
+    pub ids_reads: crate::commands::IdsReads,
     /// The remote flags this launch resolved (see [`crate::flags`]).
     /// Starts at the built-in defaults; the launch refresh the binary
     /// spawns fills it without holding up startup.
@@ -206,6 +209,7 @@ impl AppState {
             account_write_locks: AccountWriteLocks::new(),
             availability_refreshes:
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+            ids_reads: crate::commands::IdsReads::new(),
             flags: launch_flags(),
         };
         // What a provider the app no longer has left in the history

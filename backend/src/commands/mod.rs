@@ -178,6 +178,7 @@ pub(crate) mod unsaved_watch;
 pub mod watch_order;
 
 pub use app_info::app_info;
+pub use external_ids::IdsReads;
 pub use external_player::{open_external_player, LaunchArgs};
 pub use history::{history_clear, history_list};
 pub use proxy_url::proxy_base_url;
