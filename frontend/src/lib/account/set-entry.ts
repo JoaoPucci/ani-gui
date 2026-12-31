@@ -210,7 +210,9 @@ export async function removeEntryAcrossTrackers(
 
 /**
  * Live-store wiring: fan the editor's save out to every connected tracker
- * off the account store, refreshing a near-expiry bearer first, then
+ * off the account store, and to one whose sign-in or account change is
+ * under way from a user, which the save waits for (`write-targets.ts`),
+ * refreshing a near-expiry bearer first, then
  * invalidate the Watch Later snapshot (a status change can cross the
  * planning boundary). Returns the success count for toast feedback.
  */

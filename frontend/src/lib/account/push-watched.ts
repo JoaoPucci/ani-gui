@@ -142,9 +142,11 @@ export async function pushWatchedToTrackers(
 
 /**
  * Live-store wiring for the play surfaces: fan the just-watched
- * episode out to every connected tracker. Reads the connected
- * providers + their bearers off the account store and delegates to
- * the pure `pushWatchedToTrackers`. Best-effort — safe to `void`.
+ * episode out to every connected tracker, and to one whose sign-in or
+ * account change is under way from a user, which the write waits for.
+ * Reads those providers + their bearers off the account store
+ * (`write-targets.ts`) and delegates to the pure
+ * `pushWatchedToTrackers`. Best-effort — safe to `void`.
  *
  * A write whose connection dropped is tried again, its gaps adding up to a minute,
  * under a notice naming `show` and the episode, which says so in place
