@@ -182,8 +182,9 @@ fi
 # release files themselves, with `package:win` and `package:release`.
 # What the steps do with those names is theirs; this holds that the
 # jobs are there and point at the right binaries. It does not read
-# whether they run or count: a job's or step's `if:` (e2e.yml's steps
-# carry its filter's, packages.yml's jobs carry theirs at job level),
+# whether they run or count: a job's or step's `if:` (e2e.yml's jobs
+# carry its filter's, on their steps or at job level, and packages.yml's
+# jobs carry theirs at job level),
 # `continue-on-error`, the workflow's triggers, or an `env` (RUSTFLAGS
 # among them) that changes the build.
 py=''
