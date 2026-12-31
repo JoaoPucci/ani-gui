@@ -168,7 +168,7 @@ impl<F: Fetch> HostWalk<F> {
             subtitles: payload.subtitles,
             separate_audio: false,
         };
-        let selected = crate::scraper::hls::stream_selection(self, &source, quality).await?;
+        let selected = crate::scraper::hls::stream_url(self, &source, quality).await?;
         Ok(ResolvedStream {
             url: selected.url,
             referer: source.referer,

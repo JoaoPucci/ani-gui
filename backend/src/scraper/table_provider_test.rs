@@ -731,6 +731,14 @@ impl<P: Provider + ?Sized> Provider for &P {
         (**self).quality_stream_url(source, quality).await
     }
 
+    async fn quality_stream(
+        &self,
+        source: &StreamSource,
+        quality: &str,
+    ) -> Result<crate::scraper::hls::Selected> {
+        (**self).quality_stream(source, quality).await
+    }
+
     async fn stream_for(
         &self,
         episode_id: u64,
@@ -793,6 +801,14 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     async fn quality_stream_url(&self, source: &StreamSource, quality: &str) -> Result<String> {
         (**self).quality_stream_url(source, quality).await
+    }
+
+    async fn quality_stream(
+        &self,
+        source: &StreamSource,
+        quality: &str,
+    ) -> Result<crate::scraper::hls::Selected> {
+        (**self).quality_stream(source, quality).await
     }
 
     async fn stream_for(

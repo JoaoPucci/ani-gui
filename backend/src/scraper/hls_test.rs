@@ -123,12 +123,18 @@ async fn quality_selection_joins_the_rendition_to_the_url_the_master_was_served_
         separate_audio: false,
     };
     assert_eq!(
-        stream_url(&Moved, &source, "720").await.expect("selected"),
+        stream_url(&Moved, &source, "720")
+            .await
+            .expect("selected")
+            .url,
         "https://cdn.example/v/new/720/index.m3u8",
         "the rendition sits beside the manifest that named it"
     );
     assert_eq!(
-        stream_url(&Moved, &source, "best").await.expect("selected"),
+        stream_url(&Moved, &source, "best")
+            .await
+            .expect("selected")
+            .url,
         "https://cdn.example/v/new/master.m3u8",
         "the adaptive pick is the master that answered"
     );
@@ -187,7 +193,8 @@ async fn quality_selection_fetches_playlists_with_the_sources_referer() {
     };
     let chosen = stream_url(&provider, &source, "720")
         .await
-        .expect("selected");
+        .expect("selected")
+        .url;
     assert_eq!(chosen, "https://cdn.example/v/720/index.m3u8");
     let fetched = provider.0.lock().expect("log").clone();
     assert_eq!(
@@ -436,7 +443,7 @@ async fn the_selection_says_whether_the_masters_audio_is_separate() {
             .playlist(master, fixture(fixture_name))
             .playlists_default("#EXTM3U\n".to_string());
         for quality in [MASTER, "720", "worst"] {
-            let selected = stream_selection(&cdn, &source(master), quality)
+            let selected = stream_url(&cdn, &source(master), quality)
                 .await
                 .expect("selected");
             assert_eq!(

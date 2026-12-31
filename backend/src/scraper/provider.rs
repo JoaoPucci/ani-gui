@@ -330,7 +330,7 @@ pub trait Provider: Send + Sync {
     }
 
     /// [`Self::quality_stream_url`], with what the master's fetch found
-    /// ([`crate::scraper::hls::stream_selection`]).
+    /// ([`crate::scraper::hls::stream_url`]).
     ///
     /// # Errors
     /// As [`Self::quality_stream_url`].
@@ -339,7 +339,7 @@ pub trait Provider: Send + Sync {
         source: &StreamSource,
         quality: &str,
     ) -> Result<crate::scraper::hls::Selected> {
-        crate::scraper::hls::stream_selection(self, source, quality).await
+        crate::scraper::hls::stream_url(self, source, quality).await
     }
 
     /// The stream an episode plays in `mode` at `quality`, validated
@@ -347,14 +347,15 @@ pub trait Provider: Send + Sync {
     /// playlist and the quality was selected from it, the rendition
     /// fetched when one was chosen. The default composes
     /// [`Provider::master_playlist_url`] and
-    /// [`Provider::quality_stream_url`]; a provider that lists several
+    /// [`Provider::quality_stream`], and carries what the master's fetch
+    /// found of its audio; a provider that lists several
     /// servers per episode overrides it so the validation happens
     /// inside its walk of the servers, where a dead server can be
     /// stepped over for the next.
     ///
     /// # Errors
     /// As [`Provider::master_playlist_url`] and
-    /// [`Provider::quality_stream_url`].
+    /// [`Provider::quality_stream`].
     async fn stream_for(
         &self,
         episode_id: u64,

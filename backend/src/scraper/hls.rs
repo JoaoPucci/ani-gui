@@ -105,7 +105,24 @@ pub fn select_variant<'a>(
     }
 }
 
-/// The stream URL a quality setting selects from a master playlist,
+/// What [`stream_url`] selects, beside what its validating fetch of the
+/// master found: whether the master's audio sits in renditions with
+/// playlists of their own. A download decides from that how yt-dlp
+/// fetches it (`commands::download_split`), so it travels with the
+/// stream from the read that validated it rather than being read again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Selected {
+    /// The URL the player loads: the master, or the rendition the
+    /// quality chose.
+    pub url: String,
+    /// Whether the master names audio renditions with playlists of
+    /// their own, read as the player reads it.
+    pub separate_audio: bool,
+}
+
+/// The stream URL a quality setting selects from a master playlist
+/// ([`Selected::url`]), beside what the validating fetch found of the
+/// master's audio ([`Selected::separate_audio`]),
 /// mirroring the script's `select_quality`. `best` keeps the adaptive
 /// master URL (the player chooses among its levels) after one validating
 /// fetch, and so does any setting on a master whose audio is in
@@ -122,35 +139,6 @@ pub fn select_variant<'a>(
 /// caching a session the player cannot load — and a swallowed 429
 /// would record breaker health instead of the rate-limit pause.
 pub async fn stream_url<P: PlaylistFetch + ?Sized>(
-    playlists: &P,
-    source: &StreamSource,
-    quality: &str,
-) -> Result<String> {
-    stream_selection(playlists, source, quality)
-        .await
-        .map(|selected| selected.url)
-}
-
-/// What [`stream_url`] selects, beside what its validating fetch of the
-/// master found: whether the master's audio sits in renditions with
-/// playlists of their own. A download decides from that how yt-dlp
-/// fetches it (`commands::download_split`), so it travels with the
-/// stream from the read that validated it rather than being read again.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Selected {
-    /// The URL [`stream_url`] returns.
-    pub url: String,
-    /// Whether the master names audio renditions with playlists of
-    /// their own, read as the player reads it.
-    pub separate_audio: bool,
-}
-
-/// [`stream_url`], with what its fetch of the master found
-/// ([`Selected`]).
-///
-/// # Errors
-/// As [`stream_url`].
-pub async fn stream_selection<P: PlaylistFetch + ?Sized>(
     playlists: &P,
     source: &StreamSource,
     quality: &str,
@@ -183,21 +171,28 @@ pub async fn stream_selection<P: PlaylistFetch + ?Sized>(
     // The master goes to the tool, which applies the quality itself
     // (yt-dlp's resolution sort).
     let separate_audio = separate_audio(&body, master_url);
-    let selected = |url: String| Selected {
-        url,
-        separate_audio,
-    };
     if quality == MASTER || separate_audio {
-        return Ok(selected(master_url.to_string()));
+        return Ok(Selected {
+            url: master_url.to_string(),
+            separate_audio,
+        });
     }
     let variants = parse_master_variants(&body);
     let Some(variant) = select_variant(&variants, quality) else {
         tracing::debug!(quality, "quality not served, keeping adaptive master");
-        return Ok(selected(master_url.to_string()));
+        return Ok(Selected {
+            url: master_url.to_string(),
+            separate_audio,
+        });
     };
     let rendition = match url::Url::parse(master_url).and_then(|base| base.join(&variant.url)) {
         Ok(joined) => joined.to_string(),
-        Err(_) => return Ok(selected(master_url.to_string())),
+        Err(_) => {
+            return Ok(Selected {
+                url: master_url.to_string(),
+                separate_audio,
+            })
+        }
     };
     // The rendition gets its own validating fetch: a dead
     // rendition behind a healthy master must not report success
@@ -211,13 +206,19 @@ pub async fn stream_selection<P: PlaylistFetch + ?Sized>(
     match playlists.fetch_playlist(&rendition, referer).await {
         // An HTML answer on the rendition is an answered miss like
         // a 404 — the validated adaptive master carries the play.
-        Ok(body) if is_hls_playlist(&body) => Ok(selected(rendition)),
+        Ok(body) if is_hls_playlist(&body) => Ok(Selected {
+            url: rendition,
+            separate_audio,
+        }),
         Ok(_) => {
             tracing::debug!(
                 quality,
                 "rendition answered without a playlist, keeping adaptive master"
             );
-            Ok(selected(master_url.to_string()))
+            Ok(Selected {
+                url: master_url.to_string(),
+                separate_audio,
+            })
         }
         Err(AniError::Upstream { status })
             if !AniError::Upstream { status }.is_provider_block() =>
@@ -227,7 +228,10 @@ pub async fn stream_selection<P: PlaylistFetch + ?Sized>(
                 status,
                 "rendition not served, keeping adaptive master"
             );
-            Ok(selected(master_url.to_string()))
+            Ok(Selected {
+                url: master_url.to_string(),
+                separate_audio,
+            })
         }
         Err(e) => Err(e),
     }
