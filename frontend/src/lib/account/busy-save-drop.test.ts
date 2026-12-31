@@ -687,3 +687,90 @@ describe('the notice of a dropped write, heard by a screen reader', () => {
 		expect(said()).toEqual([['not saved 6 short…', 'not saved 6 of the whole long title']]);
 	});
 });
+
+describe("a dropped write and a newer write's notice for the same show", () => {
+	it("says it is being tried again once the newer write's countdown has gone", async () => {
+		// The list editor's save of a status and an episode is out when the
+		// episode watched next starts its own save, which AniList holds back
+		// for ten seconds. The older save's connection drops meanwhile, and
+		// again at its next try: the newer save's countdown stays the show's
+		// while it waits, and once it has landed the older save, still
+		// tried again, says so.
+		let dropOlder: (e: unknown) => void = () => {};
+		const older = vi
+			.fn<() => Promise<string>>()
+			.mockImplementationOnce(() => new Promise<string>((_, reject) => (dropOlder = reject)))
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('status saved');
+		const olderDone = saveWhenTrackerAllows(
+			'anilist',
+			'560',
+			older,
+			['status', 'progress'],
+			undefined,
+			words(5)
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		const newer = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(busy(10))
+			.mockResolvedValue('saved');
+		const newerDone = saveWhenTrackerAllows('anilist', '560', newer, ['progress']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(
+			rows().map((r) => r.kind),
+			"the newer save's countdown"
+		).toEqual(['info']);
+
+		dropOlder(dropped());
+		await vi.advanceTimersByTimeAsync(0);
+		expect(
+			rows().map((r) => r.kind),
+			"still the newer save's countdown"
+		).toEqual(['info']);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(older, "the older save's second try drops too").toHaveBeenCalledTimes(2);
+		expect(rows().map((r) => r.kind)).toEqual(['info']);
+
+		await vi.advanceTimersByTimeAsync(10_000 - DROP_RETRY_GAPS_S[0] * 1000);
+		expect(await newerDone).toBe('saved');
+		expect(rows(), 'the older save, still tried again').toEqual([
+			{ kind: 'warning', message: 'retrying 5' }
+		]);
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[1] * 1000);
+		expect(await olderDone).toBe('status saved');
+		expect(rows()).toEqual([]);
+	});
+
+	it("keeps saying it is being tried again through a newer write's start that lands at once", async () => {
+		// The list editor's save of a status and an episode drops and is
+		// tried again. The episode watched next saves meanwhile, and lands
+		// at once: the status is still the older save's to send, and its
+		// notice stays where it is.
+		const older = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('status saved');
+		const olderDone = saveWhenTrackerAllows(
+			'anilist',
+			'561',
+			older,
+			['status', 'progress'],
+			undefined,
+			words(5)
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		const notice = toastStore.items[0]?.id;
+		expect(rows()).toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+
+		expect(await saveWhenTrackerAllows('anilist', '561', async () => 'saved', ['progress'])).toBe(
+			'saved'
+		);
+		expect(rows(), 'the newer save landed').toEqual([{ kind: 'warning', message: 'retrying 5' }]);
+		expect(toastStore.items[0]?.id, 'the same notice, never taken down').toBe(notice);
+
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+		expect(await olderDone).toBe('status saved');
+		expect(rows()).toEqual([]);
+	});
+});
