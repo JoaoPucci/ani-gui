@@ -303,6 +303,36 @@ for (const on of [false, true]) {
 			await until(() => offersSix() && next()?.disabled === false, 'Next to offer 6 again');
 		});
 
+		it('draws both arrows waiting, naming nothing, while the first answer is out mid-series, then names both', async () => {
+			switchState(on, 'player-mid');
+			const show = serve({ firstHeld: true });
+			show.releaseCount();
+			setUrl(`/play/${KITSU_ID}`, { session: 'session-five', episode: '5', kind: 'mp4' });
+			app = mount(PlayPage, { target });
+			await until(() => show.caps.length > 0, 'the first question');
+			await until(
+				() => pending(prev()) && pending(next()),
+				'both arrows to wait for where they go'
+			);
+			expect(prev()?.querySelector('.ep-btn-label')).toBeNull();
+			expect(next()?.querySelector('.ep-btn-label')).toBeNull();
+
+			show.releaseFirst();
+			show.releaseCounted();
+			await until(
+				() =>
+					next()?.querySelector('.ep-btn-label')?.textContent ===
+						m.play_episode_nav_next_label({ episode: '6' }) &&
+					prev()?.querySelector('.ep-btn-label')?.textContent ===
+						m.play_episode_nav_prev_label({ episode: '4' }),
+				'both arrows to name their episodes'
+			);
+			expect(prev()?.classList.contains('ep-btn-pending')).toBe(false);
+			expect(next()?.classList.contains('ep-btn-pending')).toBe(false);
+			expect(prev()?.disabled).toBe(false);
+			expect(next()?.disabled).toBe(false);
+		});
+
 		it("takes Previous's key on episode 1 while the first answer is out, and goes nowhere", async () => {
 			switchState(on, 'player-first');
 			const show = serve({ firstHeld: true });

@@ -164,8 +164,9 @@ interface Scenario {
 	/** The resume lookup fails: the hand-off reads answer as the backend does then. */
 	namedFails?: boolean;
 	/** The first show is a film, as Kitsu reads it: its subtype `movie`
-	 *  and the episode count Kitsu gives it (none: null). */
-	firstFilm?: { episodes: number | null };
+	 *  (or the one named) and the episode count Kitsu gives it (none:
+	 *  null). */
+	firstFilm?: { episodes: number | null; subtype?: string };
 }
 
 /**
@@ -219,7 +220,9 @@ function mountHome(s: Scenario) {
 			http.get(`${API_BASE}/api/kitsu/anime/10`, () =>
 				HttpResponse.json<KitsuAnimeRef>({
 					...kitsuRef('10', FIRST, 13),
-					...(s.firstFilm ? { subtype: 'movie', episode_count: s.firstFilm.episodes } : {})
+					...(s.firstFilm
+						? { subtype: s.firstFilm.subtype ?? 'movie', episode_count: s.firstFilm.episodes }
+						: {})
 				})
 			),
 			http.get(`${API_BASE}/api/kitsu/anime/20`, () =>
@@ -555,6 +558,31 @@ describe('Continue Watching after a finale', () => {
 					expect(asked).toContain('10');
 				});
 			}
+
+			it('keeps offering a film Kitsu counts as 3 left part-way, asking for no series', async () => {
+				savePosition('10', 1, 600, 1400);
+				const asked = mountHome({
+					history: [filmRow(), controlRow()],
+					firstFilm: { episodes: 3 },
+					probedCap: 1
+				});
+				// The other series has moved on: Home has read what it reads.
+				await until(() => handoffTo('40') !== null, 'the other series to move on');
+				await until(() => resumeFor(FIRST) !== null, "the film's own card");
+				expect(asked).not.toContain('10');
+				expect(handoffTo('20')).toBeNull();
+			});
+
+			it('moves a finished OVA Kitsu counts as 1 on once it is played through, though its source has 3', async () => {
+				const asked = mountHome({
+					history: [filmRow()],
+					firstFilm: { episodes: 1, subtype: 'OVA' },
+					probedCap: 3
+				});
+				await until(() => handoffTo('20') !== null, 'the card to move on to the next show');
+				expect(resumeFor(FIRST)).toBeNull();
+				expect(asked).toContain('10');
+			});
 		});
 	}
 

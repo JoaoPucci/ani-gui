@@ -129,7 +129,8 @@ function rendererPolicy({ backend, devOrigin }) {
     // API's origin as the renderer's fallback); `data:` is the grain
     // texture written into the stylesheets.
     ["img-src", ["'self'", "data:", ...lanes]],
-    // No faces are bundled today; ready for self-hosted ones.
+    // The app's own faces (frontend/static/fonts, declared in
+    // tokens.css) load from here; nothing else may serve a font.
     ["font-src", ["'self'"]],
     // The API, the probes, the play and download event streams, hls.js's
     // playlists and segments, sidecar subtitle listings. 'self' is
