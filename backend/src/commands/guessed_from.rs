@@ -23,8 +23,9 @@
 //! not a column of the history file: the file's format is shared with
 //! builds before this one, which read an unknown trailing column into
 //! the title, while a cache row they never ask for costs them nothing.
-//! It needs no schema change, and losing it — a cleared cache, a year
-//! with no such play — costs only the grouping: the card stands for its
+//! It needs no schema change. "Clear metadata cache" keeps it
+//! ([`crate::cache::clear`]), and losing it — a deleted cache folder, a
+//! year with no such play — costs only the grouping: the card stands for its
 //! newer row again, as it did before the note existed.
 //!
 //! Every play that records a row — in the player, an external player or

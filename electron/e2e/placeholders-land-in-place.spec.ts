@@ -5,8 +5,9 @@
  * The cases are the places that moved when this spec was written, each
  * in the conditions that moved it (a survey of the app's placeholders
  * at three window sizes, in English, Spanish, Portuguese and Russian
- * and with DejaVu as the machine's only fonts; the survey itself is
- * not part of this spec, which runs only the cases below):
+ * and with DejaVu as the machine's only fonts, before the app shipped
+ * its own faces; the survey itself is not part of this spec, which
+ * runs only the cases below):
  *
  *   - A show's page while the show is read: its band and the poster's
  *     frame stand where the page then puts them. At the smallest
@@ -18,7 +19,9 @@
  *   - A show's page while its availability is read: the button row's
  *     placeholder is as tall as the buttons that then stand there,
  *     wrapped as they wrap, so nothing under it moves (Spanish and
- *     Portuguese at the smallest window, and English in DejaVu Sans).
+ *     Portuguese at the smallest window, and English with its letters
+ *     set wider, as a wider face draws them (./wider-letters): it moved
+ *     in DejaVu Sans when machines drew their own fonts).
  *   - A show's page while its episodes are read: the episode list's
  *     heading row is as tall without its jump field as with it, and
  *     the list's placeholder holds as many tiles as the page shows
@@ -36,23 +39,25 @@
  *     read already and the trail does not change.
  *
  * A case that moved only under a condition first says it holds (the
- * buttons wrapped, the masthead's words outgrew the poster, the page
- * is drawn in DejaVu, the scrollbar arrived with the page), so a run
+ * buttons wrapped, the masthead's words outgrew the poster, the
+ * buttons are drawn wider, the scrollbar arrived with the page), so a run
  * in which nothing wrapped fails by name instead of passing without
  * having tested anything. The episodes and the player moved under no
  * condition but the read itself.
  *
- * Each case holds the read, marks where everything on the page stands
- * from the placeholder's top down, lets the read through and asserts
- * that nothing still on the page moved, naming what did and by how
- * much, then that the search field kept its box. A placeholder is
+ * Each case holds the read, waits for every other read of the API the
+ * page makes to be over and the page to be still, marks where everything on the page stands
+ * from the placeholder's top down, lets the read through, waits for
+ * the page to come to rest again and asserts that nothing still on
+ * the page moved, naming what did and by how much, then that the
+ * search field kept its box. A placeholder is
  * replaced, not moved: what it drew is not
  * compared, except the band and the poster's frame on a show's page,
  * which stand in for the page's own and are compared by place.
  *
  * Every API request is stubbed; nothing leaves the machine.
  */
-import { type ElectronApplication, type Page } from '@playwright/test';
+import { type ElectronApplication, type Page, type Request } from '@playwright/test';
 import { expect, test } from './policy-guard';
 import { withColdLaunchRetry } from '../lib/cold-launch.cjs';
 import fs, { existsSync } from 'node:fs';
@@ -67,8 +72,7 @@ import {
 } from './fixtures/kitsu';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { answer } from './stubs';
-
-const DEJAVU = '/usr/share/fonts/truetype/dejavu';
+import { widened, widerLetters, WIDER_EM } from './wider-letters';
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
@@ -119,6 +123,8 @@ class Held {
 	private open: () => void = () => {};
 	private gate: Promise<void> = Promise.resolve();
 	asked = 0;
+	/** The requests waiting at the gate. */
+	waiting = new Set<Request>();
 	hold(paths: RegExp[]) {
 		this.paths = paths;
 		this.asked = 0;
@@ -136,7 +142,88 @@ class Held {
 	}
 }
 
-type Launch = { locale: string; dejavu: boolean };
+/** The page's reads of the API that are not over yet, seen two ways.
+ *
+ * In the page: every `fetch` it starts to the API is noted as it is
+ * started and struck off when its promise settles. A look made in the
+ * page is ordered with the page's own calls, so a read started before
+ * the look is either in it or already answered; and the stubs below
+ * answer a request only once the browser has reported it here, so an
+ * answered one is in the browser's view until its body has arrived.
+ *
+ * In the browser: every request to the API (a picture or an event
+ * stream too, which are not a `fetch`) from the browser's report of it
+ * until its body has arrived or it failed. A request the page has made
+ * but the browser has not reported yet is not among these. The view
+ * starts with the document under test: a request of the app's first
+ * document is not in it. */
+class Reads {
+	private open = new Set<Request>();
+	/** The browser's reports of requests to the API so far. */
+	reported = 0;
+	constructor(private page: Page) {
+		page.on('request', (r) => {
+			if (!new URL(r.url()).pathname.startsWith('/api/')) return;
+			this.open.add(r);
+			this.reported += 1;
+		});
+		const done = (r: Request) => this.open.delete(r);
+		page.on('requestfinished', done);
+		page.on('requestfailed', done);
+	}
+	/** Notes the page's fetches; before the document under test. */
+	static watch(page: Page) {
+		return page.addInitScript(() => {
+			const native = window.fetch;
+			const out = new Map<number, string>();
+			let started = 0;
+			(window as unknown as { __apiReads: () => unknown }).__apiReads = () => ({
+				started,
+				out: [...out.values()]
+			});
+			window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+				let path: string | null = null;
+				try {
+					path = new URL(input instanceof Request ? input.url : String(input), location.href)
+						.pathname;
+				} catch {
+					// Not a URL this page can read: not one of its API reads.
+				}
+				const reply = native.call(window, input, init);
+				if (path === null || !path.startsWith('/api/')) return reply;
+				const id = ++started;
+				out.set(id, path);
+				// The app's own promise is the one it would have had: one it
+				// neither awaits nor catches still rejects unhandled.
+				return reply.then(
+					(r) => {
+						out.delete(id);
+						return r;
+					},
+					(e) => {
+						out.delete(id);
+						throw e;
+					}
+				);
+			} as typeof fetch;
+		});
+	}
+	/** The reads not over yet but those `held` holds, by path, and how
+	 *  many reads there have been so far, started in the page and
+	 *  reported by the browser. */
+	async pending(held: Held) {
+		const page = await this.page.evaluate(() =>
+			(window as unknown as { __apiReads: () => { started: number; out: string[] } }).__apiReads()
+		);
+		const browser = [...this.open]
+			.filter((r) => !held.waiting.has(r))
+			.map((r) => new URL(r.url()).pathname);
+		const out = [...new Set([...page.out.filter((p) => !held.holds(p)), ...browser])].sort();
+		return { reads: page.started + this.reported, out };
+	}
+}
+
+type Launch = { locale: string; wider?: boolean };
 
 async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplication) => void) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-e2e-land-in-place-${process.pid}-${Date.now()}`);
@@ -150,35 +237,22 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 		XDG_DATA_HOME: path.join(tmp, 'data'),
 		ANI_GUI_UNATTENDED: '1'
 	};
-	if (l.dejavu) {
-		const conf = path.join(tmp, 'fonts.conf');
-		fs.writeFileSync(
-			conf,
-			[
-				'<?xml version="1.0"?>',
-				'<!DOCTYPE fontconfig SYSTEM "fonts.dtd">',
-				'<fontconfig>',
-				`<dir>${DEJAVU}</dir>`,
-				`<cachedir>${path.join(tmp, 'fontconfig')}</cachedir>`,
-				'<alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>',
-				'<alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>',
-				'<alias><family>monospace</family><prefer><family>DejaVu Sans Mono</family></prefer></alias>',
-				'</fontconfig>',
-				''
-			].join('\n')
-		);
-		env.FONTCONFIG_FILE = conf;
-	}
 	const app = await launchPackagedApp(env, { profile: tmp });
 	onLaunch(app);
 	const page = await appWindow(app);
+	await Reads.watch(page);
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
 		const j = (b: unknown) =>
 			answer(r, { status: 200, contentType: 'application/json', body: JSON.stringify(b) });
 		if (held.holds(p)) {
 			held.asked += 1;
-			await held.wait();
+			held.waiting.add(r.request());
+			try {
+				await held.wait();
+			} finally {
+				held.waiting.delete(r.request());
+			}
 		}
 		if (p === '/api/app-info') return j(appInfo);
 		if (p === '/api/settings') return j({ ...defaultSettings, locale: l.locale });
@@ -208,9 +282,10 @@ async function launchOnce(held: Held, l: Launch, onLaunch: (app: ElectronApplica
 	const home = page.url();
 	await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
 	await page.goto('about:blank');
+	const reads = new Reads(page);
 	await page.goto(home, { waitUntil: 'domcontentloaded' });
 	await page.locator('main.content').waitFor();
-	return { app, page };
+	return { app, page, reads };
 }
 
 async function launch(held: Held, l: Launch) {
@@ -271,46 +346,64 @@ async function follow(page: Page, href: string) {
 	await expect.poll(() => new URL(page.url()).pathname).toBe(href.split('?')[0]);
 }
 
-/** Whether every family the page names is drawn in DejaVu: each named
- *  family of the body's stack sets text exactly as DejaVu Sans does,
- *  and each of the display's as DejaVu Serif. */
-function drawnInDejavu(page: Page) {
-	return page.evaluate(() => {
-		const c = document.createElement('canvas').getContext('2d')!;
-		const width = (family: string) => {
-			c.font = `16px ${family}`;
-			return c.measureText('What is on screen stays where it stood').width;
-		};
-		const named = (stack: string) =>
-			stack
-				.split(',')
-				.map((f) => f.trim())
-				.filter((f) => /^['"]/.test(f));
-		const css = getComputedStyle(document.documentElement);
-		const sans = width('"DejaVu Sans"');
-		const serif = width('"DejaVu Serif"');
-		return (
-			named(css.getPropertyValue('--font-body')).every((f) => width(`${f}, sans-serif`) === sans) &&
-			named(css.getPropertyValue('--font-display')).every((f) => width(`${f}, serif`) === serif)
-		);
-	});
-}
-
 /** Waits until nothing with an end is still animating. */
-async function settled(page: Page) {
+async function settled(page: Page, timeout?: number, message?: string) {
 	await expect
-		.poll(() =>
-			page.evaluate(() =>
-				document
-					.getAnimations()
-					.every(
-						(a) =>
-							a.playState !== 'running' ||
-							!Number.isFinite(Number(a.effect?.getComputedTiming().endTime))
-					)
-			)
+		.poll(
+			() =>
+				page.evaluate(() =>
+					document
+						.getAnimations()
+						.every(
+							(a) =>
+								a.playState !== 'running' ||
+								!Number.isFinite(Number(a.effect?.getComputedTiming().endTime))
+						)
+				),
+			{ timeout, message }
 		)
 		.toBe(true);
+}
+
+/** Waits until the page is at rest: every read of the API it started
+ *  is over (answered, body and all, or failed), but those the case
+ *  holds; two frames have passed since; nothing with an end is
+ *  animating; and the page made no read meanwhile. Each sign is waited
+ *  on, not a time: under load, a page takes as long as it takes. What
+ *  this cannot see is a read the page starts after the last look, from
+ *  a timer or a later frame, nor a picture or an event stream whose
+ *  request the browser has not reported by then (see Reads). */
+async function atRest(page: Page, reads: Reads, held: Held, what: string) {
+	const deadline = Date.now() + 15_000;
+	const left = () => deadline - Date.now();
+	let last = await reads.pending(held);
+	for (;;) {
+		if (left() <= 0) {
+			throw new Error(
+				`${what}: the page kept reading for 15 s; out at the last look: ${JSON.stringify(last.out)}`
+			);
+		}
+		await expect
+			.poll(async () => (last = await reads.pending(held)).out, {
+				message: `${what}: the reads still out`,
+				timeout: left()
+			})
+			.toEqual([]);
+		const before = last.reads;
+		// The page lays out and paints what the answers brought.
+		const framed = await page.evaluate(
+			(ms) =>
+				new Promise<boolean>((r) => {
+					setTimeout(() => r(false), ms);
+					requestAnimationFrame(() => requestAnimationFrame(() => r(true)));
+				}),
+			Math.max(1_000, left())
+		);
+		if (!framed) throw new Error(`${what}: the page drew no frames`);
+		await settled(page, Math.max(1, left()), `${what}: something is still animating`);
+		last = await reads.pending(held);
+		if (last.reads === before && last.out.length === 0) return;
+	}
 }
 
 /** Notes where every box that paints something stands, from the top
@@ -404,6 +497,9 @@ type Case = {
 	/** The placeholder fits the window and the landed page does not:
 	 *  the scrollbar arrives with the page. */
 	scrollArrives?: boolean;
+	/** What makes a case with wider letters: once landed, this is drawn
+	 *  wider by the stress. */
+	widened?: string;
 };
 
 const showDetail = /^\/api\/kitsu\/anime\/42$/;
@@ -416,7 +512,7 @@ const BUTTONS_WRAP = {
 const CASES: Case[] = [
 	{
 		title: "a show's page, in Spanish at the smallest window",
-		launch: { locale: 'es-419', dejavu: false },
+		launch: { locale: 'es-419' },
 		sizes: [[960, 600]],
 		url: '/anime/42',
 		hold: [showDetail],
@@ -432,7 +528,7 @@ const CASES: Case[] = [
 	},
 	{
 		title: "a show's page, at desktop sizes",
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [
 			[1280, 800],
 			[1920, 1080]
@@ -447,7 +543,7 @@ const CASES: Case[] = [
 	...(['es-419', 'pt-BR'] as const).map(
 		(locale): Case => ({
 			title: `a show's buttons, in ${locale} at the smallest window`,
-			launch: { locale, dejavu: false },
+			launch: { locale },
 			sizes: [[960, 600]],
 			url: '/anime/42',
 			hold: [/^\/api\/availability$/],
@@ -458,17 +554,18 @@ const CASES: Case[] = [
 		})
 	),
 	{
-		title: "a show's buttons, in DejaVu Sans at the smallest window",
-		launch: { locale: 'en', dejavu: true },
+		title: "a show's buttons, with wider letters at the smallest window",
+		launch: { locale: 'en', wider: true },
 		sizes: [[960, 600]],
 		url: '/anime/42',
 		hold: [/^\/api\/availability$/],
 		waiting: '.actions-loading',
-		landed: '.actions button.btn'
+		landed: '.actions button.btn',
+		widened: '.actions button.btn'
 	},
 	{
 		title: "a show's episodes",
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [
 			[960, 600],
 			[1920, 1080]
@@ -481,7 +578,7 @@ const CASES: Case[] = [
 	},
 	{
 		title: "a show's episodes, opened at the second page",
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [[1920, 1080]],
 		url: `/anime/${shortShow.id}?page=2`,
 		hold: [/^\/api\/kitsu\/episodes\/43$/],
@@ -491,7 +588,7 @@ const CASES: Case[] = [
 	},
 	{
 		title: 'the player',
-		launch: { locale: 'en', dejavu: false },
+		launch: { locale: 'en' },
 		sizes: [
 			[960, 600],
 			[1920, 1080]
@@ -507,17 +604,12 @@ const CASES: Case[] = [
 for (const c of CASES) {
 	test(`what is on screen stays when the read lands: ${c.title}`, async () => {
 		test.setTimeout(180_000);
-		if (c.launch.dejavu) {
-			expect(existsSync(DEJAVU), `the DejaVu fonts are at ${DEJAVU}`).toBe(true);
-		}
 		const held = new Held();
-		const { app, page } = await launch(held, c.launch);
+		const { app, page, reads } = await launch(held, c.launch);
 		try {
 			await page.emulateMedia({ reducedMotion: 'no-preference' });
 			expect(await page.evaluate(() => document.documentElement.lang)).toBe(c.launch.locale);
-			if (c.launch.dejavu) {
-				expect(await drawnInDejavu(page), 'the page is drawn in DejaVu').toBe(true);
-			}
+			if (c.launch.wider) await widerLetters(page, true);
 			for (const [width, height] of c.sizes) {
 				await follow(page, '/about');
 				await resize(app, page, width, height);
@@ -525,9 +617,8 @@ for (const c of CASES) {
 				await follow(page, c.url);
 				await expect.poll(() => held.asked).toBeGreaterThan(0);
 				await page.locator(c.waiting).first().waitFor();
-				// Whatever else the page reads lands first.
-				await page.waitForTimeout(500);
-				await settled(page);
+				// Every other read of the API the page makes is over first.
+				await atRest(page, reads, held, 'the page beside the held read');
 				const before = c.frame ? await frame(page) : null;
 				const scrolls = () =>
 					page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight);
@@ -548,8 +639,7 @@ for (const c of CASES) {
 				const search = await searchBox(page);
 				held.release();
 				await page.locator(c.landed).first().waitFor();
-				await page.waitForTimeout(300);
-				await settled(page);
+				await atRest(page, reads, held, 'the page once the read lands');
 				if (c.scrollArrives) {
 					expect(await scrolls(), `the page outgrows ${width}x${height}`).toBe(true);
 				}
@@ -563,6 +653,12 @@ for (const c of CASES) {
 					expect(box, `${t.says} at ${width}x${height}, so the case is made`).toBeGreaterThan(
 						than * t.by
 					);
+				}
+				if (c.widened) {
+					expect(
+						await widened(page, c.widened),
+						`${c.widened} is drawn wider at ${width}x${height}, so the case is made`
+					).toBeCloseTo(WIDER_EM, 3);
 				}
 				expect(await moved(page), `at ${width}x${height}`).toEqual([]);
 				expect(await searchBox(page), `the search field at ${width}x${height}`).toEqual(search);

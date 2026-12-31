@@ -383,3 +383,6 @@ proptest::proptest! {
         proptest::prop_assert_eq!(made.secs, want);
     }
 }
+
+#[path = "run_joined_table_test.rs"]
+mod table;
