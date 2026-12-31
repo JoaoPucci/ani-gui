@@ -97,6 +97,31 @@ describe('untilSettled', () => {
 		expect(seen).toEqual({ done: true, value: false });
 	});
 
+	it('gives up each listen for a change it stops waiting on, so none is left behind', async () => {
+		// The account store keeps every listener until its next change; a
+		// wait that ends on its own timer must not leave one there.
+		const { account, deps } = stubAccount(true);
+		const signals: (AbortSignal | undefined)[] = [];
+		const listening = deps();
+		const seen = track(
+			untilSettled({
+				...listening,
+				nextChange: (signal?: AbortSignal) => {
+					signals.push(signal);
+					return listening.nextChange();
+				}
+			})
+		);
+		account.change(true);
+		await vi.advanceTimersByTimeAsync(SETTLE_CAP_MS);
+		expect(seen).toEqual({ done: true, value: false });
+		expect(signals.length).toBeGreaterThan(0);
+		expect(
+			signals.map((s) => s?.aborted),
+			'every listen given up'
+		).toEqual(signals.map(() => true));
+	});
+
 	it('measures the cap on its clock: a timer that wakes late does not stretch it', async () => {
 		const { account, deps } = stubAccount(true);
 		const seen = track(untilSettled(deps(10_000)));
