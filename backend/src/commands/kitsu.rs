@@ -1280,13 +1280,20 @@ async fn anime_detail_read(
     // AniList for a banner and one that does not: the page must not be
     // handed the answer of a read that left the banner unasked.
     let running = detail_flight_key(id, anilist_base, fill);
-    let (detail, held) = state
-        .detail_reads
-        .0
-        .run(running, || {
-            anime_detail_fetch(state, id, &key, begun, anilist_base, fill)
-        })
-        .await?;
+    let fetch = || anime_detail_fetch(state, id, &key, begun, anilist_base, fill);
+    let reads = &state.detail_reads.0;
+    let (detail, held) =
+        if crate::meta::anilist_gate::current_class() == crate::meta::anilist_gate::Class::Retry {
+            // A retry takes the answer of a page's read already out, but a
+            // read it leads is its own: its banner request goes at a
+            // retry's rank, which stands back for every other request and
+            // is refused where a page's would be sent, and a page handed
+            // that refusal would be served without its banner.
+            let led = format!("retry:{running}");
+            reads.run_joining(Some(&running), led, fetch).await?
+        } else {
+            reads.run(running, fetch).await?
+        };
     if let Some(e) = &held {
         // Each read sharing the request acts on a banner held back on
         // it in its own task: whichever ran the request, a page that
@@ -1325,6 +1332,8 @@ pub(crate) fn detail_read_out(
 /// original's reads. A held-back banner's retry runs on a copy, which
 /// shares the state's cache and its Kitsu; a read of its own would ask
 /// Kitsu for what its original is already fetching into that cache.
+/// For a retry the sharing runs one way: it joins a page's read, and a
+/// page never waits on a read the retry leads ([`anime_detail_read`]).
 /// Two states each keep their own, so one test's stalled read holds up
 /// no other test's. Nothing is kept once a read's answer is out.
 #[derive(Clone, Default)]
