@@ -10,7 +10,7 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { flushSync, onDestroy, untrack } from 'svelte';
 	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
 	import { startPress, type StartNotice } from '$lib/download/start-press';
@@ -21,6 +21,7 @@
 	import { episodeChoice, opensOn, type EpisodeMode } from '$lib/download/episode-choice';
 	import { folderFill } from '$lib/download/folder-fill';
 	import { rangeSeed, seedLook } from '$lib/download/range-seed';
+	import { writeRange } from '$lib/download/range-focus';
 	import {
 		inputsInvalid,
 		rangeError as rangeErrorFor,
@@ -172,10 +173,20 @@
 		// No answer is written while the episodes offered are being checked:
 		// Range asks once they are in, if there are any.
 		inRange: () => mode === 'range' && !rangeHeld,
-		apply: (range) => {
-			startEp = range.start;
-			endEp = range.end;
-		},
+		// Written into fields the viewer may already be in
+		// ($lib/download/range-focus).
+		apply: (range) =>
+			writeRange(
+				() => {
+					startEp = range.start;
+					endEp = range.end;
+				},
+				{
+					flush: flushSync,
+					fields: [fromField, toField],
+					focused: () => document.activeElement
+				}
+			),
 		// The whole listed range, for an ask that could not be answered.
 		opening: knownRange,
 		// What each state draws ($lib/download/range-seed `seedLook`).
@@ -222,6 +233,9 @@
 	// Read as numbers, null is 0, as it always was here.
 	let startEp = $state<number | null>(1);
 	let endEp = $state<number | null>(1);
+	// Range's From and To fields, while drawn.
+	let fromField = $state<HTMLInputElement | null>(null);
+	let toField = $state<HTMLInputElement | null>(null);
 	// Whether Range's opening range is out, and whether the last one could
 	// not be asked and the whole listed range was written instead.
 	let rangeAsking = $state(false);
@@ -589,6 +603,7 @@
 								min="1"
 								max={rangeMax}
 								bind:value={startEp}
+								bind:this={fromField}
 								disabled={rangeHeld && !rangeTyped}
 								oninput={onRangeTyped}
 								aria-label={m.download_range_from_aria_label()}
@@ -602,6 +617,7 @@
 								min={Math.floor(Number(startEp))}
 								max={rangeMax}
 								bind:value={endEp}
+								bind:this={toField}
 								disabled={rangeHeld && !rangeTyped}
 								oninput={onRangeTyped}
 								aria-label={m.download_range_to_aria_label()}
