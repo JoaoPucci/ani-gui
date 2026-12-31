@@ -399,6 +399,98 @@ describe('a dropped write whose account leaves', () => {
 		expect(rows(), 'the notice goes once the save lands').toEqual([]);
 	});
 
+	it('keeps trying through a sign-in its next try falls due in, and sends once the sign-in ends on the same user', async () => {
+		// The save drops and the viewer is told it is being tried again.
+		// They press "Sign in again", and the browser sign-in takes longer
+		// than the gap to the next try. The sign-in ends on the same user:
+		// the save is still theirs, and it goes.
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'537',
+			write,
+			['progress'],
+			{ user: 'u1' },
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000 + 10_000);
+		expect(write, 'no try is sent while the sign-in is under way').toHaveBeenCalledTimes(1);
+		expect(rows(), 'the notice stays up through the sign-in').toEqual([
+			{ kind: 'warning', message: 'retrying 5' }
+		]);
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await pending).toBe('saved');
+		expect(write).toHaveBeenCalledTimes(2);
+		expect(rows(), 'the notice goes once the save lands, and nothing says it failed').toEqual([]);
+	});
+
+	it('says it was not saved when its last try drops during a sign-in that ends on the same user', async () => {
+		// Every try dropped, the last while the viewer was signing in again.
+		// The sign-in ends on the same user, whose list lacks the episode.
+		let answer: (e: unknown) => void = () => {};
+		const lastTry = DROP_RETRY_GAPS_S.length + 1;
+		let tries = 0;
+		const write = vi.fn<() => Promise<string>>(() =>
+			++tries < lastTry
+				? Promise.reject(dropped())
+				: new Promise<string>((_, reject) => (answer = reject))
+		);
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'538',
+			write,
+			['progress'],
+			{ user: 'u1' },
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(WINDOW_MS);
+		expect(write).toHaveBeenCalledTimes(DROP_RETRY_GAPS_S.length + 1);
+		accountStore.setConnecting('anilist');
+		answer(dropped());
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(rows(), 'the notice stays up through the sign-in').toEqual([
+			{ kind: 'warning', message: 'retrying 5' }
+		]);
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await pending).toBeInstanceOf(UnreachedError);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	});
+
+	it('says it was not saved when a sign-in its next try falls due in is still under way six minutes on', async () => {
+		// The main process gives up on a browser sign-in after five
+		// minutes; a write waits on one a minute past that, and no longer.
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(dropped())
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows(
+			'anilist',
+			'539',
+			write,
+			['progress'],
+			{ user: 'u1' },
+			words(5)
+		).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		const due = DROP_RETRY_GAPS_S[0] * 1000;
+		await vi.advanceTimersByTimeAsync(due + 6 * 60_000 - 1000);
+		expect(rows(), 'still waiting on the sign-in').toEqual([
+			{ kind: 'warning', message: 'retrying 5' }
+		]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await pending).toBeInstanceOf(UnreachedError);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(rows()).toEqual([{ kind: 'error', message: 'not saved 5' }]);
+	});
+
 	it('is let go of without a word when the tracker is signed in as another user', async () => {
 		const write = vi.fn<() => Promise<string>>().mockRejectedValue(dropped());
 		const pending = saveWhenTrackerAllows(
