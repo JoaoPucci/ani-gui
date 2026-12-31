@@ -62,9 +62,6 @@ interface StubOptions {
 	 *  path in match.ts step 0). `null` forces the loader to fall
 	 *  through to title-match / kitsuSearch — the orphan case. */
 	allmangaKitsuMap?: string | null;
-	/** Delay the availability probe to widen the loading window for
-	 *  the "non-interactive loading" assertions. */
-	availabilityDelayMs?: number;
 	/** Override the episode's canonical title. A long one wraps at the
 	 *  card width, which is the case the card-height assertion needs
 	 *  and a short title cannot exercise. Explicit `null` means Kitsu
@@ -77,6 +74,10 @@ interface StubOptions {
 	 *  transient one. Hanging the availability probe instead does NOT
 	 *  work: the row resolves without waiting for it. */
 	matchHang?: boolean;
+	/** Answer the Kitsu detail lookup only once this settles: the
+	 *  row's match stays `undefined`, and the row loading, until the
+	 *  test lets it go. */
+	matchHeld?: Promise<void>;
 	/** Serve the show as a movie. Combined with `episodeTitle: null`
 	 *  this is the only variant whose body has no episode line. */
 	singleVideo?: boolean;
@@ -174,6 +175,7 @@ async function launchAppWithContinueStubsOnce(
 			// Never answered: the request stays pending for the life of
 			// the app, so the row never leaves its loading state.
 			if (opts.matchHang) return;
+			if (opts.matchHeld) await opts.matchHeld;
 			return j(
 				opts.singleVideo
 					? { ...continueKitsuMatch, subtype: 'movie', episode_count: 1 }
@@ -190,9 +192,6 @@ async function launchAppWithContinueStubsOnce(
 		if (p === '/api/kitsu/search') return j([]);
 
 		if (p === '/api/availability') {
-			if (opts.availabilityDelayMs) {
-				await new Promise((resolve) => setTimeout(resolve, opts.availabilityDelayMs));
-			}
 			return j({
 				available: true,
 				episode_count: opts.singleVideo ? 1 : continueKitsuMatch.episode_count,
@@ -273,8 +272,9 @@ async function launchAppWithContinueStubsOnce(
 	// lib/startup.cjs); the window and this page stay alive.
 	//
 	// The settle wait is bounded: a config whose route never answers
-	// (`matchHang`) keeps a request in flight whenever the first load's
-	// fetches reach the handler, so networkidle never arrives and an
+	// (`matchHang`, or `matchHeld` until the test releases it, after
+	// the launch returns) keeps a request in flight whenever the first
+	// load's fetches reach the handler, so networkidle never arrives and an
 	// unbounded wait spends Playwright's full 30 s navigation timeout
 	// before the bounce. Settling normally takes one to two seconds.
 	const homeUrl = page.url();
@@ -491,42 +491,45 @@ test('Episode click takes over a started background prefetch instead of waiting 
 	}
 });
 
-test('Continue card during the availability-probe window is not a /search link', async () => {
-	// While the per-row probe is in flight,
-	// historyMatches[entry.id] is still undefined and the prior code
-	// fell into the /search fallback branch, so a click during the
-	// window navigated to search even when the row's Kitsu match was
-	// only one IPC away from being usable. The fix renders the row
-	// as a non-interactive loading card during that window. Assertion:
-	// no /search link inside the Continue strip while the probe is
-	// pending.
+test('Continue card whose show is still being matched is not a /search link', async () => {
+	// Until the row's Kitsu match lands, historyMatches[entry.id] is
+	// undefined, and the prior code fell into the /search fallback
+	// branch, so a click in that window navigated to search even when
+	// the match was one answer away. The fix renders the row as a
+	// non-interactive loading card while its match is pending
+	// (card-state.ts). Assertion: while the match is held, the row is
+	// that loading card and no /search link is inside the Continue
+	// strip; once it lands, the card is a button.
+	let release = () => {};
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
 	const { app, page } = await launchAppWithContinueStubs({
 		history: continueHistory,
-		// Tight enough that the 500ms assertion below lands inside
-		// the probe window AND the button-visibility wait has
-		// headroom under the 10s timeout — the goto-replay in
-		// launchAppWithContinueStubs fires /api/availability twice
-		// (once per render cycle), so a longer delay doubles up
-		// under Xvfb.
-		availabilityDelayMs: 1_500
+		// The Kitsu detail lookup waits for release() below, so the
+		// match stays pending until the assertions inside it are done.
+		matchHeld: held
 	});
 	try {
 		await waitForStripVisible(page);
 
 		const strip = page.getByRole('region', { name: /continue watching/i });
 		await expect(strip).toBeVisible({ timeout: 10_000 });
-		// During the probe-pending window the row should not be a
-		// search link — that's the regression this guards. Allow a
-		// short settle so the renderer has time to mount its loading
-		// state, but keep the assertion well inside the probe delay.
-		await page.waitForTimeout(500);
-		const searchLinks = strip.locator('a[href*="/search"]');
-		expect(await searchLinks.count()).toBe(0);
+		// While the match is pending the row should not be a search
+		// link — that's the regression this guards. The loading card on
+		// screen is the sign the row has rendered its pending state; the
+		// match cannot land before release().
+		await expect(strip.locator('.resume-card-loading')).toBeVisible({ timeout: 10_000 });
+		await expect(strip.locator('a[href*="/search"]')).toHaveCount(0);
+		release();
 
-		// After the probe lands the card flips to its button form.
-		const card = strip.getByRole('button').first();
+		// Once the match lands the card flips to its button form. The
+		// card itself: while it loads, the region's first button is its
+		// delete chip, which Playwright counts visible at opacity 0.
+		const card = strip.locator('button.resume-card').first();
 		await expect(card).toBeVisible({ timeout: 10_000 });
 	} finally {
+		release();
 		await stopApp(app);
 	}
 });
