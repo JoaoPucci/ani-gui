@@ -84,6 +84,7 @@ fn build_state(tmp: &std::path::Path, hianime_base: &str) -> AppState {
         ),
         ids_reads: ani_gui::commands::IdsReads::new(),
         detail_reads: ani_gui::commands::DetailReads::new(),
+        fill_lookups: ani_gui::commands::FillLookups::new(),
         flags: ani_gui::flags::FlagStore::fixed(ani_gui::flags::DECLARED),
     }
 }

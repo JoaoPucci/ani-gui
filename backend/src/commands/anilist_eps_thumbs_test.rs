@@ -235,6 +235,7 @@ fn state_with_kitsu_at(kitsu_uri: &str) -> crate::scratch::Scratch<AppState> {
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         ids_reads: crate::commands::IdsReads::new(),
         detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     };
     dirs.hold(state)
@@ -841,6 +842,9 @@ async fn two_app_states_filling_the_same_show_at_once_each_look_it_up() {
 
 #[path = "anilist_eps_batch_test.rs"]
 mod batch;
+
+#[path = "anilist_eps_shared_test.rs"]
+mod shared;
 
 // — How long a listing is kept ——————————————————————————————————————
 

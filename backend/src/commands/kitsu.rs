@@ -1275,25 +1275,15 @@ async fn anime_detail_read(
     // Shared within the state ([`DetailReads`]): the routes share the
     // app's one state, so the show page and the walk share a read, and
     // a held-fill retry's copy of the state joins one (never the
-    // reverse, below), while two states (two tests) never share. The AniList endpoint is a test seam; reads aimed
-    // at different ones are not the same read. Nor are a read that asks
-    // AniList for a banner and one that does not: the page must not be
-    // handed the answer of a read that left the banner unasked.
+    // reverse: `fill_lookups::run_one_way`), while two states (two
+    // tests) never share. The AniList endpoint is a test seam; reads
+    // aimed at different ones are not the same read. Nor are a read that
+    // asks AniList for a banner and one that does not: the page must not
+    // be handed the answer of a read that left the banner unasked.
     let running = detail_flight_key(id, anilist_base, fill);
     let fetch = || anime_detail_fetch(state, id, &key, begun, anilist_base, fill);
-    let reads = &state.detail_reads.0;
     let (detail, held) =
-        if crate::meta::anilist_gate::current_class() == crate::meta::anilist_gate::Class::Retry {
-            // A retry takes the answer of a page's read already out, but a
-            // read it leads is its own: its banner request goes at a
-            // retry's rank, which stands back for every other request and
-            // is refused where a page's would be sent, and a page handed
-            // that refusal would be served without its banner.
-            let led = format!("retry:{running}");
-            reads.run_joining(Some(&running), led, fetch).await?
-        } else {
-            reads.run(running, fetch).await?
-        };
+        super::fill_lookups::run_one_way(&state.detail_reads.0, running, fetch).await?;
     if let Some(e) = &held {
         // Each read sharing the request acts on a banner held back on
         // it in its own task: whichever ran the request, a page that
@@ -1547,6 +1537,7 @@ mod tests {
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
             ids_reads: crate::commands::IdsReads::new(),
             detail_reads: crate::commands::DetailReads::new(),
+            fill_lookups: crate::commands::FillLookups::new(),
             flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
         };
         dirs.hold(state)

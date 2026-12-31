@@ -543,6 +543,7 @@ fn state_in(td: &tempfile::TempDir) -> crate::app::AppState {
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
         ids_reads: crate::commands::IdsReads::new(),
         detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     }
 }
