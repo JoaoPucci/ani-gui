@@ -23,6 +23,7 @@ fn source() -> StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     }
 }
 
@@ -58,7 +59,7 @@ fn ytdlp_writing_its_temporaries(
         )
     });
     format!(
-        "out=\"\"\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then out=\"$a\"; fi; prev=\"$a\"; done\n\
+        "out=\"\"\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); out=\"$a\"; fi; prev=\"$a\"; done\n\
          case \"$out\" in /*) ;; *) out=\"$PWD/$out\";; esac\n\
          {record}\n\
          printf x > \"$out.part\"\nprintf x > \"$out.part-Frag12\"\nprintf x > \"$out.part-Frag16.part\"\nprintf x > \"$out.ytdl\"\n\

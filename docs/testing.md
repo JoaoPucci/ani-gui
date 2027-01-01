@@ -71,16 +71,32 @@ frontend/
 ## Running tests locally
 
 ```sh
+# Every line runs from the repository root.
 # Bash (the arch harness)
 tests/bash/helpers/install-bats.sh    # one-time, pins bats-core + plugins
 tests/bash/helpers/run-suite.sh
 
-# Rust backend
-cd backend && cargo test --workspace
-cd backend && cargo test --test proptests
+# Rust backend (on Linux and Windows it needs yt-dlp, ffmpeg and
+# ffprobe on PATH: a few cases download through the real yt-dlp and
+# ffmpeg and read the file with ffprobe,
+# backend/src/commands/download_audio_real_tools_test.rs. CI runs the
+# yt-dlp the packages bundle, from the pin in DEPS in
+# electron/scripts/fetch-linux-deps.mjs and fetch-windows-deps.mjs,
+# through .github/actions/bundled-ytdlp; its Windows leg runs the
+# installer's ffmpeg, the zip pinned in INSTALL_TIME_DEPS in
+# electron/scripts/fetch-windows-deps.mjs)
+(cd backend && cargo test --workspace)
+(cd backend && cargo test --test proptests)
+# ... with the yt-dlp the packages bundle, as CI runs it (x86_64 Linux):
+# the Linux fetcher stages it beside the packages' other tools, so it
+# goes on PATH alone rather than with that folder
+(cd electron && pnpm run fetch:linux-deps)
+mkdir -p /tmp/ani-gui-ytdlp
+ln -sf "$PWD/electron/build-resources/linux/bin/yt-dlp" /tmp/ani-gui-ytdlp/yt-dlp
+(cd backend && PATH="/tmp/ani-gui-ytdlp:$PATH" cargo test --workspace)
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
-cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
+(cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace)
 # ... and as CI runs it, offline: every request that honours the proxy
 # variables goes to a proxy that refuses it and records it, and the run
 # fails if one headed off this machine, even with every test green.
@@ -89,14 +105,14 @@ cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo 
 # The guard is run as its binary: `cargo run` would hand the suite its
 # package variables, and cargo rebuilds crates whose build scripts watch
 # them, ring among them
-cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features
+(cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features)
 
 # Frontend
-cd frontend && pnpm test
-cd frontend && pnpm test:acceptance
+(cd frontend && pnpm test)
+(cd frontend && pnpm test:acceptance)
 
 # Electron main-process helpers (node:test over electron/lib/*.test.cjs)
-cd electron && pnpm test
+(cd electron && pnpm test)
 
 # Architectural invariants (always fast; ci_caches.sh, flag_overrides.sh,
 # test_run_key.sh and electron_unit.sh, and the bats
@@ -591,7 +607,12 @@ unpacking it, so all four test the same build. Each shard runs its
 part with `playwright test --shard=N/4`, on a runner of its own.
 Playwright deals out whole spec files, in order, by test count rather
 than by time, so a long spec file stays whole in one shard and the
-slowest shard sets how long the suite takes. A shard runs under the
+slowest shard sets how long the suite takes. Files are dealt in path
+order, so where a file falls depends on its name and on how many tests
+come before it. The focus-ring walks are four spec files
+(`app-pages-`, `franchise-`, `home-` and `player-focus-rings.spec.ts`,
+sharing `focus-rings.ts`) because as one file they took about eight
+minutes of one shard. A shard runs under the
 configuration the whole suite ran under: one worker, so one app at a
 time on the shard's own Xvfb display, and no retries. What differs is
 that each shard starts on a fresh runner, and a spec file may follow
@@ -786,7 +807,7 @@ and two records hold what they answer:
   checks every answer against the backend, and the `scenario_*_test.rs`
   files assert the decisions the scenarios used to assert in the
   renderer. The Electron focus-ring walks
-  (`electron/e2e/focus-rings.spec.ts`) also serve some of these answers,
+  (`electron/e2e/focus-rings.ts`) also serve some of these answers,
   looked up by the case's name: a case renamed or dropped fails those
   walks. A scenario's new inputs are written by running it with
   `WATCH_ORDER_RECORD=1`, then
@@ -862,13 +883,14 @@ Targets:
 - **Rust**: `select_quality` invariants, m3u8 rewriter idempotency, URL token roundtrip, history file parse/serialize roundtrip, cache TTL monotonicity.
 - **TypeScript**: episode range parser (`"5-7"`, `"-1"`, `"5 6"`), search query sanitizer idempotency, Paraglide message-key existence in every locale.
 
-Three small state machines are held to a reference model written from their documentation, compared after every step:
+Four small state machines are held to a reference model written from their documentation, compared after every step:
 
 - a video source's health, `backend/src/sources/health_model_test.rs`: every sequence of up to eleven events (answers, each kind of failure, time up to or short of the trial, the clock set back, a restart) walked exhaustively, then longer sampled runs through the cache, a restart reopening it, with the outcomes the app's own readings make of what the site did (a site's error, a play's cut, Settings' Check). That run records through the health module, not through a source: that a card's check, a play the app prepares or the quiet check beside a guessed card's play that the site fails rests nothing is held by the sources' own tests;
 - a sign-in whose bearer a tracker refused, `frontend/src/lib/account/refused-bearer-model.test.ts`: refusals, a reader of the bearer renewing it, renewals landing or failing and their saves, a new sign-in, a disconnect and the clock, against the real account store;
-- the Continue rows' checks, `frontend/src/lib/history/checked-rows-model.svelte.test.ts`: start, press, forget, give up, check, the page ending and each bound firing, with and without cancellable bounds and rows checked from what was kept.
+- the Continue rows' checks, `frontend/src/lib/history/checked-rows-model.svelte.test.ts`: start, press, forget, give up, check, the page ending and each bound firing, with and without cancellable bounds and rows checked from what was kept;
+- the notices of tracker writes, `frontend/src/lib/account/write-notices.prop.test.ts`: progress and status writes for one show on two trackers and two accounts starting, held back by a rate limit, dropping, giving up after every try dropped, landing and being refused, and the viewer closing any notice, against the real toast stack. Every run of the file also goes through a few fixed interleavings besides the sampled ones.
 
-The two frontend ones are fast-check `fc.commands` runs.
+The three frontend ones are fast-check `fc.commands` runs.
 
 ## Architectural invariants
 

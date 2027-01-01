@@ -10,27 +10,38 @@ import type { Flight } from './editor-flight';
 import type { ListedAccount } from './held-account';
 
 /** Where a listed tracker's account stands against the user it was
- *  listed under — see `accountStanding` in `held-account.ts`. */
-export type Standing = 'same' | 'other' | 'gone';
+ *  listed under — see `accountStanding` in `held-account.ts` — or, for
+ *  a tracker listed under a user, that a sign-in or an account change
+ *  under way leaves it undecided (`changing`, `editorStanding`). */
+export type Standing = 'same' | 'other' | 'gone' | 'changing';
 
 /**
  * Whether `flight` still locks its show's editor: some tracker it listed
- * is still connected as the user it was listed under — a held write to
- * it is still out. Once none is, its held writes are superseded anyway
- * and the editor is free. A flight with no listing locks.
+ * is still connected as the user it was listed under, or is in the
+ * middle of a sign-in or an account change that may end on that user —
+ * a held write to it is still out, or waits for the change to settle.
+ * Once none is, its held writes are superseded anyway and the editor is
+ * free. A flight with no listing locks.
  */
 export function flightHolds(
 	flight: Flight,
 	standing: (provider: string, listed: ListedAccount) => Standing
 ): boolean {
 	if (!flight.listed) return true;
-	return Object.entries(flight.listed).some(([p, account]) => standing(p, account) === 'same');
+	return Object.entries(flight.listed).some(([p, account]) => {
+		const now = standing(p, account);
+		return now === 'same' || now === 'changing';
+	});
 }
 
 /** Whether a pending retry's `listed` accounts still hold: some tracker
  *  is still connected as the user it was listed under, and none is
  *  another user's — a retry is the intent of the accounts it was made
- *  under, not of whoever holds one of them now. No listing holds. */
+ *  under, not of whoever holds one of them now. A tracker in the middle
+ *  of a change counts as neither: the standing `pendingFor` passes,
+ *  `accountStanding`, reads it as having no account. So the retry is
+ *  hidden while the change is under way unless another tracker it lists
+ *  is still that user. No listing holds. */
 export function listingHolds(
 	listed: Readonly<Record<string, ListedAccount>> | undefined,
 	standing: (provider: string, listed: ListedAccount) => Standing

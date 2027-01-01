@@ -162,6 +162,7 @@ async fn pages_that_read_no_remembered_address_refuse_it_and_measure_nothing() {
         referer: None,
         subtitles: Vec::new(),
         read_from: Default::default(),
+        separate_audio: false,
     };
     assert_eq!(ByNumberOnly.length(&stream).await, None);
 }
@@ -196,6 +197,7 @@ async fn a_remembered_address_cut_off_while_the_gate_held_it_is_the_gates() {
         referer: None,
         subtitles: Vec::new(),
         read_from: Default::default(),
+        separate_audio: false,
     };
     assert_eq!(Pages::length(&pages, &stream).await, None);
 }

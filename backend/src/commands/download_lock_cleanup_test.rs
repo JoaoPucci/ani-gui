@@ -278,6 +278,7 @@ async fn a_download_that_never_starts_leaves_no_lock() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Never Show Episode 1",

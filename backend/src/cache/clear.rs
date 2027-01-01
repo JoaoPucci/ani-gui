@@ -107,3 +107,7 @@ pub fn clear_fetched(pool: &SqlitePool) -> Result<()> {
 #[cfg(test)]
 #[path = "clear_prop_test.rs"]
 mod prop_tests;
+
+#[cfg(test)]
+#[path = "clear_on_disk_test.rs"]
+mod on_disk;

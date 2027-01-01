@@ -83,6 +83,7 @@ impl Pages for Addresses {
             url: format!("{url}/master.m3u8"),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
             read_from: Default::default(),
         }))
     }

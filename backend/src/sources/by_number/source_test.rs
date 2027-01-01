@@ -92,6 +92,7 @@ pub(super) fn stream(episode: u32) -> ResolvedStream {
         referer: None,
         subtitles: Vec::new(),
         read_from: Default::default(),
+        separate_audio: false,
     }
 }
 

@@ -39,12 +39,17 @@ pub(crate) async fn kitsu() -> MockServer {
 
 /// [`kitsu`], with entry 1 giving the show the titles `titles`.
 pub(crate) async fn kitsu_titled(titles: &Value) -> MockServer {
+    kitsu_counted(titles, 2).await
+}
+
+/// [`kitsu_titled`], the show `count` episodes long.
+pub(crate) async fn kitsu_counted(titles: &Value, count: u32) -> MockServer {
     let server = MockServer::start().await;
     let entry = json!({
         "data": { "id": "1", "type": "anime", "attributes": {
             "canonicalTitle": "Show 1", "titles": titles, "abbreviatedTitles": [],
             "slug": "show-1", "synopsis": "", "startDate": "1998-04-03", "endDate": "1998-04-10",
-            "episodeCount": 2, "subtype": "TV", "status": "finished",
+            "episodeCount": count, "subtype": "TV", "status": "finished",
             "posterImage": null, "coverImage": null }},
         "included": [{ "id": "m1", "type": "mappings",
             "attributes": { "externalSite": "myanimelist/anime", "externalId": "1" } }]
@@ -54,7 +59,7 @@ pub(crate) async fn kitsu_titled(titles: &Value) -> MockServer {
                    "relationships": { "item": { "data": { "type": "anime", "id": "1" } } } }],
         "included": [{ "id": "1", "type": "anime", "attributes": {
             "canonicalTitle": "Show 1", "titles": {}, "abbreviatedTitles": [],
-            "episodeCount": 2, "startDate": "1998-04-03", "endDate": "1998-04-10",
+            "episodeCount": count, "startDate": "1998-04-03", "endDate": "1998-04-10",
             "subtype": "TV" } }],
         "meta": { "count": 1 }
     });

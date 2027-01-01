@@ -49,7 +49,7 @@ jobs:
           # See tools/rust-workflow-filter.sh for why we avoid `git diff | grep -q`
           # under pipefail (SIGPIPE on early grep exit kills the diff).
           changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
-          if grep -qE '^(backend/|frontend/|tools/|tests/complexity/|coverage-baseline\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|\.github/workflows/crap\.yml$|\.github/actions/(apt|pnpm)-install/)' <<<"$changed"; then
+          if grep -qE '^(backend/|frontend/|tools/|tests/complexity/|coverage-baseline\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|package\.json$|electron/scripts/fetch-linux-deps\.mjs$|electron/lib/dep-staging\.cjs$|\.github/workflows/crap\.yml$|\.github/actions/(apt-install|pnpm-install|bundled-ytdlp)/)' <<<"$changed"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
@@ -102,6 +102,13 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: curl mpv ffmpeg aria2
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Install the bundled yt-dlp
+        # Same reason again: the real-tool download test
+        # (backend/src/commands/download_audio_real_tools_test.rs) runs
+        # the yt-dlp the Linux packages bundle, read from the pin in
+        # electron/scripts/fetch-linux-deps.mjs.
+        uses: ./.github/actions/bundled-ytdlp
 
       - if: needs.filter.outputs.relevant == 'true'
         name: Test the complexity tools
