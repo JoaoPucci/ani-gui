@@ -48,6 +48,7 @@ proptest::proptest! {
                 server: server.clone(),
                 host: host.clone(),
             },
+            separate_audio: false,
         };
         let row = cached_resolution_for(&resolved);
         proptest::prop_assert_eq!(row.upstream_url, master_url);

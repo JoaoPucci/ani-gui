@@ -161,13 +161,62 @@ jobs:
         # issue a request, and the player / download surfaces probe for
         # mpv, ffmpeg and aria2. The tests that assert on tool argv
         # stage their own stubs; these are here so the paths that look
-        # for a real installation find one. `api_play` is gated to
-        # `#![cfg(target_os = "linux")]`, so other matrix legs skip it
-        # without needing the deps.
+        # for a real installation find one, and so the real-tool
+        # download test (backend/src/commands/download_audio_real_tools_test.rs)
+        # runs the distribution's ffmpeg and ffprobe, which it needs.
+        # `api_play` is gated to `#![cfg(target_os = "linux")]`, so other
+        # matrix legs skip it without needing the deps. The Windows leg
+        # installs the installer's ffmpeg in the next step; the macOS leg
+        # compiles neither test and installs nothing.
         if: needs.filter.outputs.relevant == 'true' && matrix.os == 'ubuntu-latest'
         uses: ./.github/actions/apt-install
         with:
           packages: curl mpv ffmpeg aria2
+      - name: Install the installer's ffmpeg (Windows only)
+        # The real-tool download test
+        # (backend/src/commands/download_audio_real_tools_test.rs) runs
+        # the ffmpeg a Windows install downloads with: the build the NSIS
+        # installer fetches, pinned in INSTALL_TIME_DEPS in
+        # electron/scripts/fetch-windows-deps.mjs. The pin is read from
+        # there, not copied here, and the zip is checked against the
+        # entry's sha256 before anything is taken out of it. ffprobe.exe
+        # comes from the same zip, beside ffmpeg.exe; the test reads the
+        # file it wrote with it. Before the network is refused: the test
+        # step runs offline.
+        if: needs.filter.outputs.relevant == 'true' && matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $read = 'const { INSTALL_TIME_DEPS } = await import(`./electron/scripts/fetch-windows-deps.mjs`); const d = INSTALL_TIME_DEPS.find((e) => e.dep === `ffmpeg`); if (!d || !d.url || !/^[0-9a-f]{64}$/.test(d.sha256 || ``) || !d.archivePath) throw new Error(`INSTALL_TIME_DEPS has no ffmpeg entry with a url, a sha256 and an archivePath`); console.log(JSON.stringify(d));'
+          $json = node --input-type=module -e $read
+          if ($LASTEXITCODE -ne 0) { throw "could not read the ffmpeg pin from INSTALL_TIME_DEPS" }
+          $dep = $json | ConvertFrom-Json
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          Invoke-WebRequest -Uri $dep.url -OutFile $zip -MaximumRetryCount 3 -RetryIntervalSec 10
+          $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          if ($got -cne $dep.sha256) { throw "sha256 mismatch for $($dep.url): expected $($dep.sha256), got $got" }
+          $bin = $dep.archivePath.Substring(0, $dep.archivePath.LastIndexOf('/'))
+          $out = Join-Path $env:RUNNER_TEMP 'ffmpeg'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          # Windows' own tar (bsdtar) reads zips; Git's GNU tar does not.
+          & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $out "$bin/ffmpeg.exe" "$bin/ffprobe.exe"
+          if ($LASTEXITCODE -ne 0) { throw "tar exited $LASTEXITCODE extracting $bin from $zip" }
+          $dir = Join-Path $out $bin.Replace('/', '\')
+          & (Join-Path $dir 'ffmpeg.exe') -hide_banner -version
+          if ($LASTEXITCODE -ne 0) { throw "ffmpeg.exe -version exited $LASTEXITCODE" }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $dir
+      - name: Install the bundled yt-dlp (Linux and Windows)
+        # The real-tool download test
+        # (backend/src/commands/download_audio_real_tools_test.rs) runs
+        # the yt-dlp the packages bundle, which it needs: what yt-dlp
+        # makes of a master is the thing it tests. The action reads the
+        # pin from the platform's fetcher and checks the download's
+        # sha256 before anything runs it. Before the network is refused:
+        # the test step runs offline. The macOS leg compiles the test out
+        # and installs nothing.
+        if: needs.filter.outputs.relevant == 'true' && matrix.os != 'macos-latest'
+        uses: ./.github/actions/bundled-ytdlp
       - if: needs.filter.outputs.relevant == 'true'
         name: Fetch the crates before the network is refused
         working-directory: backend
@@ -530,6 +579,10 @@ jobs:
         uses: ./.github/actions/apt-install
         with:
           packages: curl mpv ffmpeg aria2
+      - if: needs.filter.outputs.relevant == 'true'
+        name: Install the bundled yt-dlp
+        # The same tests again: see the `test` job's matching step.
+        uses: ./.github/actions/bundled-ytdlp
       - if: needs.filter.outputs.relevant == 'true'
         name: Fetch the crates and llvm-tools before the network is refused
         working-directory: backend

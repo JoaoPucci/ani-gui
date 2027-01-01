@@ -63,10 +63,10 @@ export function tallyFanout(results: FanoutResult[]): FanoutTally {
 /** The result a thrown save or removal stands for, handed on to
  *  `noteFailure` unless a newer write replaced it. */
 export function failedWith(
-	deps: { noteFailure?: (provider: Provider, error: unknown, bearer: string) => void },
+	deps: { noteFailure?: (provider: Provider, error: unknown, bearer: string | null) => void },
 	provider: Provider,
 	error: unknown,
-	bearer: string
+	bearer: string | null
 ): FanoutResult {
 	const superseded = error instanceof SupersededError;
 	if (!superseded) deps.noteFailure?.(provider, error, bearer);

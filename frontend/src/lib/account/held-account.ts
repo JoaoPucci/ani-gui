@@ -5,6 +5,7 @@
 import type { Provider } from './types';
 import { accountStore } from './store.svelte';
 import { hasLeft, standingOf } from './account-standing';
+import { midChange } from './account-settle';
 
 /** The account a fan-out listed a tracker under: its user, or `null`
  *  when the tracker had no account to name. */
@@ -21,10 +22,18 @@ function accountUser(provider: Provider): string | null | undefined {
 	return state && 'account' in state && state.account ? state.account.user_id : null;
 }
 
+/** The user a fan-out lists `provider` under: the one its account names,
+ *  or, while a sign-in or an account change is under way, the one it had
+ *  as the change began (`changeOrigin`), for which the save waits. */
+function listedUser(provider: Provider): string | null | undefined {
+	if (!midChange(provider)) return accountUser(provider);
+	return accountStore.changeOrigin[provider]?.user_id ?? null;
+}
+
 /** The account each of `providers` is listed under, read at once — the
  *  moment a fan-out lists them, before anything it awaits. */
 export function listAccounts(providers: readonly Provider[]): Record<string, ListedAccount> {
-	return Object.fromEntries(providers.map((p) => [p, { user: accountUser(p) }]));
+	return Object.fromEntries(providers.map((p) => [p, { user: listedUser(p) }]));
 }
 
 /**
@@ -56,6 +65,18 @@ export function accountStanding(
 	listed: ListedAccount
 ): 'same' | 'other' | 'gone' {
 	return standingOf(listed.user, accountUser(provider));
+}
+
+/** `accountStanding` for the list editor's lock: `changing` while a
+ *  sign-in or an account change is under way for a tracker the write was
+ *  listed under a user for, since the held write waits for it to settle
+ *  and may still go (`account-settle.ts`). */
+export function editorStanding(
+	provider: Provider,
+	listed: ListedAccount
+): 'same' | 'other' | 'gone' | 'changing' {
+	if (listed.user != null && midChange(provider)) return 'changing';
+	return accountStanding(provider, listed);
 }
 
 /** `hasLeft` for `provider`'s account as the store holds it now; never

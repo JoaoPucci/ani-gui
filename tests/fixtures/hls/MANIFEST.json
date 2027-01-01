@@ -28,7 +28,7 @@
       "captured_at": "2026-11-30",
       "size": 594,
       "sha256": "fe5aa94201e476cebfcde8b78e495fca0e24a230dd7dbb3fe3496021027e21e5",
-      "notes": "Two audio renditions in group \"aud\": Japanese DEFAULT=NO AUTOSELECT=YES and English DEFAULT=YES AUTOSELECT=YES. The same episode's other host, defaulting to the dub."
+      "notes": "Two audio renditions in group \"aud\": Japanese DEFAULT=NO AUTOSELECT=YES and English DEFAULT=YES AUTOSELECT=YES. The same episode's other host, defaulting to the dub. Its variants list no CODECS, so yt-dlp cannot tell their segments carry video only. Read by the download tests among others."
     },
     "single_audio.m3u8": {
       "source": "fetched from the stream host's CDN on 2026-11-30 through the app's bundled impersonating curl, with the embed page's origin as Referer, and kept as served: megaplay.buzz's master for a sub episode (One Piece episode 1180)",

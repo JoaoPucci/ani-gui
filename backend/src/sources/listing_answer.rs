@@ -20,6 +20,7 @@ pub(super) fn served(native: NativeResolved, ask: &EpisodeAsk) -> Served {
             url: native.master_url,
             referer: native.referer,
             subtitles: native.subtitles,
+            separate_audio: native.separate_audio,
             read_from: native.read_from,
         },
         length_secs: None,

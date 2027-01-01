@@ -58,6 +58,7 @@ import PlayPage from '../../src/routes/play/[id]/+page.svelte';
 import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { accountStore } from '../../src/lib/account/store.svelte';
+import { DROP_RETRY_GAPS_S } from '../../src/lib/account/connection-drop';
 import type { Provider } from '../../src/lib/account/types';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { m } from '../../src/lib/paraglide/messages';
@@ -110,6 +111,9 @@ interface TrackerWrite {
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 let writes: TrackerWrite[];
+/** When each tracker's writes were sent, on the test's clock: real
+ *  time, or the faked one where a case fakes it. */
+let sentAt: Record<string, number[]>;
 let marked: string[];
 /** The trackers whose next write has its connection cut before any
  *  answer, once each. */
@@ -126,6 +130,7 @@ beforeEach(() => {
 	g.EventSource = FakeEventSource;
 	window.localStorage.clear();
 	writes = [];
+	sentAt = {};
 	marked = [];
 	dropping = new Set();
 	watchAnswer = 'saved';
@@ -240,10 +245,9 @@ function serve(show: Show) {
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>(null)),
 		http.post(`${API_BASE}/api/account/update/:provider`, async ({ request, params }) => {
-			writes.push({
-				provider: String(params.provider),
-				body: (await request.json()) as Record<string, unknown>
-			});
+			const provider = String(params.provider);
+			(sentAt[provider] ??= []).push(performance.now());
+			writes.push({ provider, body: (await request.json()) as Record<string, unknown> });
 			if (dropping.delete(String(params.provider))) return HttpResponse.error();
 			return HttpResponse.json<ListEntry | null>(null);
 		})
@@ -410,27 +414,60 @@ describe('play route — what the trackers receive for a watched episode', () =>
 	});
 });
 
-describe('play route — a watched episode whose save dropped', () => {
-	it('names the show and the episode in the notice, and the notice goes once a try gets through', async () => {
-		// The connection to the backend is cut as each tracker's save of
-		// episode 5 leaves: the notice the page's write puts up names what
-		// the page played, and the save is sent again by itself.
-		dropping = new Set(TRACKERS);
-		await watch({ kitsuCount: 12, status: 'finished', providerCount: 12 }, 4, 5);
-		const notices = () => toastStore.items.map((t) => t.message).sort();
-		await until(() => notices().length === TRACKERS.length, 'a notice for each tracker');
-		expect(notices()).toEqual(
-			[m.account_provider_anilist(), m.account_provider_mal()]
-				.map((provider) => m.account_unreached_retrying({ provider, episode: 5, title: TITLE }))
-				.sort()
-		);
-		await until(() => writes.length === 2 * TRACKERS.length, 'each save sent again');
-		expect(nth(1)).toEqual(both({ kitsu_id: KITSU_ID, progress: 5 }));
-		await until(() => toastStore.items.length === 0, 'the notices gone');
-	});
-});
-
 type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+
+// The video-sources switch is read on the way to the record: it gates
+// changing episode, and goes with what the change asks. The save the
+// record sends drops and gets through the same way in both its states.
+for (const on of [false, true]) {
+	describe(`play route — a watched episode whose save dropped, with the switch ${on ? 'on' : 'off'}`, () => {
+		let bridge: FlagsBridge['aniGui'];
+		beforeEach(() => {
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: on } };
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+			(window as unknown as FlagsBridge).aniGui = bridge;
+			for (const item of [...toastStore.items]) toastStore.dismiss(item.id);
+		});
+
+		it('names the show and the episode in the notice, and the notice goes once a try gets through', async () => {
+			// The connection to the backend is cut as each tracker's save of
+			// episode 5 leaves: the notice the page's write puts up names what
+			// the page played, and the save is sent again by itself, once its
+			// first gap has passed. The clock is stepped through that gap, and
+			// runs on by itself meanwhile.
+			vi.useFakeTimers({
+				shouldAdvanceTime: true,
+				toFake: ['setTimeout', 'clearTimeout', 'performance']
+			});
+			dropping = new Set(TRACKERS);
+			await watch({ kitsuCount: 12, status: 'finished', providerCount: 12 }, 4, 5);
+			const notices = () => toastStore.items.map((t) => t.message).sort();
+			await until(() => notices().length === TRACKERS.length, 'a notice for each tracker');
+			expect(notices()).toEqual(
+				[m.account_provider_anilist(), m.account_provider_mal()]
+					.map((provider) => m.account_unreached_retrying({ provider, episode: 5, title: TITLE }))
+					.sort()
+			);
+			await vi.advanceTimersByTimeAsync(DROP_RETRY_GAPS_S[0] * 1000);
+			await until(() => writes.length === 2 * TRACKERS.length, 'each save sent again');
+			// Read on the faked clock the wait runs on, which the real time
+			// the case takes moves on too: however long that is, each save
+			// went again a whole first gap after it dropped, not before.
+			for (const provider of TRACKERS) {
+				const [first, again] = sentAt[provider];
+				expect(again - first, `${provider}'s save, sent again`).toBeGreaterThanOrEqual(
+					DROP_RETRY_GAPS_S[0] * 1000
+				);
+			}
+			expect(nth(1)).toEqual(both({ kitsu_id: KITSU_ID, progress: 5 }));
+			await until(() => toastStore.items.length === 0, 'the notices gone');
+		});
+	});
+}
 
 for (const on of [false, true]) {
 	describe(`play route — a watched episode the history did not take, with the switch ${on ? 'on' : 'off'}`, () => {
