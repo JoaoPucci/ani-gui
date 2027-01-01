@@ -108,11 +108,13 @@ pub(super) fn format(plan: Option<&Plan>, audio: Option<&AudioHint>) -> Vec<Stri
     }
 }
 
-/// What a split run's `-o` carries after the scratch's own name: the
-/// part's number, which yt-dlp fills in, then `.mp4`. yt-dlp runs in the
-/// scratch's folder and is given its bare name ([`super::ytdlp_output`]),
-/// so the folder, and any `%` or `$` its name holds, never reaches the
-/// template; this is the one field in it.
+/// What a split run's `-o` carries after what yt-dlp is told to write
+/// ([`super::ytdlp_output`]): the part's number, which yt-dlp fills in,
+/// then `.mp4`. That is the scratch's bare name, in its folder, so the
+/// folder's name never reaches the template, except on Windows past the
+/// working-folder cap, where the rest of the path comes with every `%`
+/// doubled ([`super::ytdlp_output::ytdlp_output_within`]). Either way
+/// the part's number is the one field in it.
 pub(super) const PARTS_TEMPLATE: &str = ".%(autonumber)d.mp4";
 
 /// What a yt-dlp run's `-o` gains after the scratch's name: the part's
