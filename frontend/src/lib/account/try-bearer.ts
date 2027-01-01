@@ -28,7 +28,11 @@ export function firstBearer(
 	deps: { bearerFor: (provider: Provider) => string | null | Promise<string | null> },
 	provider: Provider
 ): Promise<string | null> {
-	return Promise.resolve(deps.bearerFor(provider)).catch(() => null);
+	// Asked at once, inside the promise, so a lookup that throws as it
+	// is asked answers none like one that rejects.
+	return new Promise<string | null>((resolve) => resolve(deps.bearerFor(provider))).catch(
+		() => null
+	);
 }
 
 /** The bearer `provider`'s account holds as a try starts, else the
