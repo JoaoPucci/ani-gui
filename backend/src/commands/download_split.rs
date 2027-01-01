@@ -108,57 +108,21 @@ pub(super) fn format(plan: Option<&Plan>, audio: Option<&AudioHint>) -> Vec<Stri
     }
 }
 
-/// yt-dlp's output template for a split download writing beside
-/// `scratch`: the scratch's own path, every `%` in it doubled so yt-dlp
-/// does not read it as a field, then the part's number and `.mp4`.
-/// Only the `%` is guarded: yt-dlp also expands environment variables
-/// in the path it writes to (`$NAME`, and `%NAME%` on Windows), as it
-/// does on the one-file path.
-#[must_use]
-pub(super) fn output_template(scratch: &Path) -> PathBuf {
-    let mut template = escaped(scratch.as_os_str());
-    template.push(".%(autonumber)d.mp4");
-    PathBuf::from(template)
-}
+/// What a split run's `-o` carries after the scratch's own name: the
+/// part's number, which yt-dlp fills in, then `.mp4`. yt-dlp runs in the
+/// scratch's folder and is given its bare name ([`super::ytdlp_output`]),
+/// so the folder, and any `%` or `$` its name holds, never reaches the
+/// template; this is the one field in it.
+pub(super) const PARTS_TEMPLATE: &str = ".%(autonumber)d.mp4";
 
-/// What a yt-dlp run writes to: the template under `plan`, otherwise
-/// `scratch` itself. yt-dlp reads either as a template, so `scratch`
-/// goes with every `%` doubled as well.
+/// What a yt-dlp run's `-o` gains after the scratch's name: the part's
+/// number under `plan`, nothing on the one-file path.
 #[must_use]
-pub(super) fn output(plan: Option<&Plan>, scratch: &Path) -> PathBuf {
+pub(super) fn output_suffix(plan: Option<&Plan>) -> &'static str {
     match plan {
-        Some(_) => output_template(scratch),
-        None => PathBuf::from(escaped(scratch.as_os_str())),
+        Some(_) => PARTS_TEMPLATE,
+        None => "",
     }
-}
-
-/// `path` with every `%` doubled: the form an output template writes a
-/// literal `%` in.
-#[cfg(unix)]
-fn escaped(path: &std::ffi::OsStr) -> OsString {
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
-    OsString::from_vec(doubled(path.as_bytes(), b'%'))
-}
-
-/// `path` with every `%` doubled: the form an output template writes a
-/// literal `%` in.
-#[cfg(windows)]
-fn escaped(path: &std::ffi::OsStr) -> OsString {
-    use std::os::windows::ffi::{OsStrExt, OsStringExt};
-    let wide: Vec<u16> = path.encode_wide().collect();
-    OsString::from_wide(&doubled(&wide, u16::from(b'%')))
-}
-
-/// `units` with every `mark` in them doubled.
-fn doubled<T: Copy + PartialEq>(units: &[T], mark: T) -> Vec<T> {
-    let mut out = Vec::with_capacity(units.len());
-    for &u in units {
-        out.push(u);
-        if u == mark {
-            out.push(mark);
-        }
-    }
-    out
 }
 
 /// Where part `n` of a split download beside `scratch` is, once whole.

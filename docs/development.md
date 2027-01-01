@@ -561,8 +561,9 @@ package it builds: the Windows installer's and the AppImage and
 `.deb`'s. `tests/arch/test_run_key.sh` holds that all four searches
 exist. Each also searches for `ANI_GUI_TEST_VIDEO_SITES`, the variable
 through which a test run of a build with the feature stands the video
-sources' sites in (`docs/testing.md`, end-to-end); the e2e package's
-backend is checked to hold that name too.
+sources' sites in, and for `ANI_GUI_TEST_ANILIST`, through which it
+stands AniList in (`docs/testing.md`, end-to-end); the e2e package's
+backend is checked to hold both names too.
 
 **Overriding a flag on this computer.** A build that is not a release
 (`pnpm dev`, a package built from a branch, the e2e package) has a

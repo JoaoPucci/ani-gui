@@ -279,6 +279,10 @@ impl<F: Fetch> Provider for HianimeClient<F> {
         self.hosts.bound_attempt(deadline);
     }
 
+    fn last_attempt_unreached(&self) -> bool {
+        self.hosts.transport().last_attempt_unreached()
+    }
+
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
         std::mem::take(
             &mut *self

@@ -43,6 +43,10 @@ use std::path::{Path, PathBuf};
 /// inside the chosen one, on the show's first download — and a folder
 /// that cannot be made is [`crate::error::AniError::Io`], before
 /// anything is fetched.
+///
+/// `root` is the download folder the user chose, which `dest` is in:
+/// the highest folder a transfer's unfinished files may go in
+/// ([`super::download::work_folder`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn transfer_with_sidecars<F>(
     client: &reqwest::Client,
@@ -56,6 +60,7 @@ pub(crate) async fn transfer_with_sidecars<F>(
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
     mode: &str,
+    root: Option<&Path>,
 ) -> Result<Vec<PathBuf>>
 where
     F: FnMut(&str) + Send,
@@ -90,7 +95,7 @@ where
     // master validated it, so a read that fails here cannot change it.
     let selection = tool_selection(client, budget, source, quality, mode).await;
     let mut transfer = std::pin::pin!(super::download::spawn_download_tool_for(
-        source, dest, file_stem, quality, path_env, timeout, on_line, pacing, &selection,
+        source, dest, file_stem, quality, path_env, timeout, on_line, pacing, &selection, root,
     ));
     let mut staged = None;
     let transferred = loop {

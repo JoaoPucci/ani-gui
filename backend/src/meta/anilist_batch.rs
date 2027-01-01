@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::future::Future;
 
 use crate::error::Result;
-use crate::meta::anilist::{post_graphql_public, ANILIST_API};
+use crate::meta::anilist::post_graphql_public;
 use crate::meta::anilist_gate::{Ask, Purpose};
 use crate::meta::anilist_pages::{Page, PAGE_CAP};
 
@@ -113,7 +113,7 @@ pub(crate) async fn batch<K: Kind>(
     wants: &[Want],
     base_override: Option<&str>,
 ) -> Vec<Result<K::Out>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     resolve(
         wants,
         |space, ids| ask_page::<K>(client, url, space, ids),
@@ -130,7 +130,7 @@ pub(crate) async fn batch_each<K: Kind>(
     base_override: Option<&str>,
     on_answer: impl FnMut(usize, Result<K::Out>),
 ) {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     resolve_each(
         wants,
         |space, ids| ask_page::<K>(client, url, space, ids),

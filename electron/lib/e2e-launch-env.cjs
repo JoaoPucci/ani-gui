@@ -1,7 +1,8 @@
 // The environment an e2e launch gives the packaged app
 // (e2e/launch.ts, both launches): what the suite's shell holds, every
 // proxy variable pointed at the refusing proxy so no request leaves
-// the machine, and a test run's own variables over all of it.
+// the machine, and a test run's own variables over all of it. And the
+// command-line switch that names the same proxy to Chromium.
 //
 // A test run's flags file is named by the launch's `flagsFile` option
 // and by nothing else. A value inherited from the shell that runs the
@@ -35,6 +36,12 @@ const FLAG_OVERRIDES = "ANI_GUI_TEST_FLAG_OVERRIDES";
 // the same reason as the flags file.
 const VIDEO_SITES = "ANI_GUI_TEST_VIDEO_SITES";
 
+// Where a test-run backend asks AniList in place of its API
+// (backend/src/meta/anilist_stand_in.rs): one loopback origin, which a
+// spec's own server answers at (e2e/anilist-stand-in.ts), named by the
+// launch's `anilist` alone, for the same reason as the flags file.
+const ANILIST = "ANI_GUI_TEST_ANILIST";
+
 /** What every test launch sets, whatever the spec passes: a test run
  *  (`ANI_GUI_UNATTENDED=1`). A boot that fails then exits instead of
  *  waiting on a dialog nobody reads (lib/boot-failure.cjs), and the
@@ -48,7 +55,9 @@ const TEST_RUN_ENV = Object.freeze({ ANI_GUI_UNATTENDED: "1" });
  *  the backend's HTTP clients (reqwest) and the provider transport
  *  (curl) both read them, in either case. Loopback is exempt, so the
  *  backend still reaches a spec's own local servers (a media fixture,
- *  an upstream that never answers) and the renderer its backend. */
+ *  an upstream that never answers). Chromium is handed the proxy on
+ *  its command line instead (proxySwitches), which leaves these
+ *  variables unread. */
 function proxyEnv(origin) {
   const env = {};
   for (const name of ["http_proxy", "https_proxy", "all_proxy"]) {
@@ -61,15 +70,35 @@ function proxyEnv(origin) {
   return env;
 }
 
+/** The switches every test launch puts on Chromium's command line for
+ *  the proxy at `origin`. Chromium reads the proxy variables too, but
+ *  on a desktop whose own proxy settings it reads (GNOME, KDE and the
+ *  desktops built on them) it takes those instead, and its requests
+ *  went around the refusing proxy, unrecorded. A proxy named on the
+ *  command line wins over both.
+ *  Chromium sends loopback direct by itself, so the renderer still
+ *  reaches its backend. */
+function proxySwitches(origin) {
+  return [`--proxy-server=${origin}`];
+}
+
 /** The app's environment: `env` without a flags file, an onboarding
- *  release or registry, the flag overrides switch or video site
- *  stand-ins, the proxy at `proxyOrigin`, a test run's variables, and
- *  `flagsFile`, `onboardingVersion`, `onboardingRegistry` and
- *  `videoSites` when they are given, and the overrides switch when
- *  `flagOverrides` is true. */
+ *  release or registry, the flag overrides switch, video site stand-ins
+ *  or an AniList stand-in, the proxy at `proxyOrigin`, a test run's
+ *  variables, and `flagsFile`, `onboardingVersion`,
+ *  `onboardingRegistry`, `videoSites` and `anilist` when they are
+ *  given, and the overrides switch when `flagOverrides` is true. */
 function appEnv(
   env,
-  { proxyOrigin, flagsFile, onboardingVersion, onboardingRegistry, flagOverrides, videoSites } = {},
+  {
+    proxyOrigin,
+    flagsFile,
+    onboardingVersion,
+    onboardingRegistry,
+    flagOverrides,
+    videoSites,
+    anilist,
+  } = {},
 ) {
   const {
     [FLAGS_FILE]: _dropped,
@@ -77,6 +106,7 @@ function appEnv(
     [ONBOARDING_REGISTRY]: _droppedAlso,
     [FLAG_OVERRIDES]: _droppedAsWell,
     [VIDEO_SITES]: _droppedLikewise,
+    [ANILIST]: _droppedThen,
     ...rest
   } = env ?? {};
   return {
@@ -86,9 +116,10 @@ function appEnv(
     ...(onboardingRegistry === undefined ? {} : { [ONBOARDING_REGISTRY]: onboardingRegistry }),
     ...(flagOverrides === true ? { [FLAG_OVERRIDES]: "1" } : {}),
     ...(videoSites === undefined ? {} : { [VIDEO_SITES]: videoSites }),
+    ...(anilist === undefined ? {} : { [ANILIST]: anilist }),
     ...proxyEnv(proxyOrigin),
     ...TEST_RUN_ENV,
   };
 }
 
-module.exports = { appEnv, TEST_RUN_ENV };
+module.exports = { appEnv, proxySwitches, TEST_RUN_ENV };

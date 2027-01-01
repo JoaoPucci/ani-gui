@@ -4,9 +4,7 @@
 //! reason `anilist_streaming_eps` lives apart.
 
 use crate::error::{AniError, Result};
-use crate::meta::anilist::{
-    parse_banner_response, post_graphql_public, ANILIST_API, BANNER_BY_MAL_GQL,
-};
+use crate::meta::anilist::{parse_banner_response, post_graphql_public, BANNER_BY_MAL_GQL};
 
 /// The banner query keyed by AniList's own id, for shows Kitsu maps to
 /// AniList but not yet to MAL.
@@ -166,7 +164,7 @@ async fn banner_lookup(
             "variables": { "id": id },
         }),
     };
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let ask = crate::meta::anilist_gate::Ask::one(crate::meta::anilist_gate::Purpose::Banner);
     let bytes = post_graphql_public(client, url, &body, ask).await?;
     if media_is_absent(&bytes) {

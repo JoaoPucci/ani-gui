@@ -419,6 +419,7 @@ where
         quality,
         path_env,
         &args.mode,
+        &dest,
         &mut on_progress,
     )
     .await?;
@@ -1319,6 +1320,7 @@ where
         on_line,
         pacing,
         &super::download_audio::ToolSelection::default(),
+        None,
     )
     .await
 }
@@ -1383,6 +1385,7 @@ pub(crate) async fn spawn_download_tool_for<F>(
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
     selection: &super::download_audio::ToolSelection,
+    root: Option<&std::path::Path>,
 ) -> Result<Transferred>
 where
     F: FnMut(&str) + Send,
@@ -1483,7 +1486,7 @@ where
     // Everything below writes here. Nothing is at the target until a
     // whole file exists, so a half transfer is never sitting under the
     // name the dock, the file manager and every other download read.
-    let mut scratch = Scratch::for_target(&target).await?;
+    let mut scratch = Scratch::for_target(&target, root).await?;
     // The ceiling guards a hung tool. A paced run is slow by design
     // and ends the moment playback stops, so it runs under a ceiling
     // of its own; a wait for the lane while playback is live ends the
@@ -1570,7 +1573,8 @@ where
                 child_path.as_deref(),
                 run_referer,
                 source_url,
-                &split::output(plan.as_ref(), &scratch.path),
+                &scratch.path,
+                split::output_suffix(plan.as_ref()),
                 quality,
                 fragments,
                 rate,
@@ -2037,19 +2041,23 @@ fn ytdlp_command(
     referer: Option<&str>,
     master_url: &str,
     scratch: &std::path::Path,
+    parts: &str,
     quality: Option<&str>,
     fragments: u32,
     rate_limit: Option<&str>,
     relayed: bool,
 ) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(exe);
+    let mut cmd = tokio::process::Command::new(ytdlp_output::anchored(exe));
     if let Some(p) = child_path {
-        cmd.env("PATH", p);
+        cmd.env("PATH", ytdlp_output::anchored_search_path(p));
     }
     // The run the app built, not one a user's configuration file
     // reshapes: a configured --no-progress, --quiet or downloader
     // silences the progress line the meter reads.
     cmd.arg("--ignore-config")
+        // No update check, so no notice that this yt-dlp is old: four
+        // raw English lines on stderr, which would reach the dock.
+        .arg("--no-update")
         .args(ytdlp_referer_args(referer))
         .arg(master_url)
         // Every download is a finished episode. yt-dlp guesses live
@@ -2085,7 +2093,15 @@ fn ytdlp_command(
         cmd.arg("--proxy").arg("");
         never_proxy_the_relay(&mut cmd);
     }
-    cmd.arg("-o").arg(scratch);
+    // In the scratch's folder, with its bare name: yt-dlp expands
+    // variables in an -o, and the folder's name is the user's. A split
+    // run's parts are numbered after the name ([`split::output_suffix`]).
+    let (folder, mut name) = ytdlp_output::ytdlp_output(scratch);
+    if let Some(folder) = folder {
+        cmd.current_dir(folder);
+    }
+    name.push(parts);
+    cmd.arg("-o").arg(name);
     // v5 downloads the variant select_quality chose; the same
     // preference expressed through yt-dlp's format sort.
     match quality {
@@ -2267,6 +2283,11 @@ where
     tool_end::taken_down(&mut child, outcome).await
 }
 
+#[path = "download_work_folder.rs"]
+mod work_folder;
+#[path = "download_ytdlp_output.rs"]
+pub(crate) mod ytdlp_output;
+
 #[cfg(test)]
 #[path = "download_prop_test.rs"]
 mod prop_tests;
@@ -2278,6 +2299,9 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "download_parts_flow_test.rs"]
 mod parts_flow_tests;
+#[cfg(all(test, unix))]
+#[path = "download_ytdlp_output_flow_test.rs"]
+mod ytdlp_output_flow_tests;
 
 #[cfg(all(test, unix))]
 #[path = "download_audio_flow_test.rs"]

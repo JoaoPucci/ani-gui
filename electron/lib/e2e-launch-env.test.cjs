@@ -8,7 +8,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fc = require("fast-check");
 
-const { appEnv } = require("./e2e-launch-env.cjs");
+const { appEnv, proxySwitches } = require("./e2e-launch-env.cjs");
 
 const ORIGIN = "http://127.0.0.1:9";
 
@@ -110,4 +110,36 @@ test("the launch's own video site stand-ins are the ones the app asks", () => {
     { proxyOrigin: ORIGIN, videoSites: named }
   );
   assert.equal(env.ANI_GUI_TEST_VIDEO_SITES, named);
+});
+
+test("an AniList stand-in inherited from the shell does not reach the app", () => {
+  const env = appEnv({ ANI_GUI_TEST_ANILIST: "http://127.0.0.1:1" }, { proxyOrigin: ORIGIN });
+  assert.equal("ANI_GUI_TEST_ANILIST" in env, false);
+});
+
+test("the launch's own AniList stand-in is the one the app asks", () => {
+  const env = appEnv(
+    { ANI_GUI_TEST_ANILIST: "http://127.0.0.1:9" },
+    { proxyOrigin: ORIGIN, anilist: "http://127.0.0.1:2" }
+  );
+  assert.equal(env.ANI_GUI_TEST_ANILIST, "http://127.0.0.1:2");
+});
+
+// Chromium reads the proxy variables too, except on a desktop whose
+// own proxy settings it reads instead (GNOME, KDE and the desktops
+// built on them), where its requests went around the refusing proxy,
+// unrecorded. Its command line names the proxy as well: a command-line
+// proxy wins over both. Chromium sends loopback direct by itself, so
+// the renderer still reaches its backend.
+test("Chromium is handed the refusing proxy on its command line", () => {
+  assert.deepEqual(proxySwitches(ORIGIN), [`--proxy-server=${ORIGIN}`]);
+});
+
+test("whichever port the proxy listens on, Chromium is handed that proxy and no other switch", () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 65535 }), (port) => {
+      const origin = `http://127.0.0.1:${port}`;
+      assert.deepEqual(proxySwitches(origin), [`--proxy-server=${origin}`]);
+    })
+  );
 });

@@ -61,8 +61,8 @@ describe('downloadStore', () => {
 	});
 
 	it('add() infers rangeTotal from a "M-N" episode string', () => {
-		// Range size is computed up front so the dock can display
-		// "Episode K of N-M+1" before any progress arrives. 5..12 is 8.
+		// Range size is computed up front, which the bar and the dock
+		// set each episode's place against. 5..12 is 8.
 		const id = downloadStore.add({ ...baseArgs, episode: '5-12' });
 		const row = downloadStore.items.find((i) => i.id === id);
 		expect(row?.rangeTotal).toBe(8);

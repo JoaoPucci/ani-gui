@@ -1,7 +1,9 @@
 //! The output template against a model of how yt-dlp reads one: `%%`
 //! is a literal `%`, `%(name)…` a field, and anything else itself.
 //! The model leaves out the environment-variable expansion yt-dlp
-//! applies to the path afterwards, so the folders here hold no `$`.
+//! applies to the path afterwards, so the folders here hold no `$`;
+//! the folder never reaches the template, which the working-folder
+//! cases hold (`download_ytdlp_output_test.rs`).
 
 use super::*;
 use proptest::prelude::*;
@@ -35,28 +37,27 @@ fn read(template: &str) -> (String, Vec<String>) {
 
 proptest! {
     /// Whatever `%`, parentheses and letters the folder holds, no
-    /// field is read out of it, and the part's number is the template's
-    /// one field, at its end.
+    /// field is read out of it: yt-dlp is given the scratch's own name,
+    /// and the part's number is the one field in its `-o`, at the end.
     #[test]
-    fn no_field_is_read_out_of_the_folder(folder in "[a-zA-Z0-9 %()s.d_-]{0,24}") {
-        let scratch = Path::new(&folder).join("s.part.mp4");
-        let template = output_template(&scratch);
-        let (literal, fields) = read(&template.to_string_lossy());
+    fn no_field_is_read_out_of_the_folder(folder in "[a-zA-Z0-9 %()s.d_-]{1,24}") {
+        let scratch = Path::new("/d").join(&folder).join("s.part.mp4");
+        let (_, name) = super::super::ytdlp_output::ytdlp_output(&scratch);
+        let template = format!("{}{PARTS_TEMPLATE}", name.to_string_lossy());
+        let (literal, fields) = read(&template);
         prop_assert_eq!(fields, vec!["autonumber".to_string()]);
-        prop_assert_eq!(
-            literal,
-            format!("{}.#.mp4", scratch.to_string_lossy())
-        );
+        prop_assert_eq!(literal, "s.part.mp4.#.mp4".to_string());
     }
 
-    /// Nor on the one-file path, whose output is the scratch itself,
-    /// with no field at all.
+    /// Nor on the one-file path, whose `-o` is the scratch's name, with
+    /// no field at all.
     #[test]
-    fn no_field_is_read_out_of_the_folder_on_the_one_file_path(folder in "[a-zA-Z0-9 %()s.d_-]{0,24}") {
-        let scratch = Path::new(&folder).join("s.part.mp4");
-        let (literal, fields) = read(&output(None, &scratch).to_string_lossy());
+    fn no_field_is_read_out_of_the_folder_on_the_one_file_path(folder in "[a-zA-Z0-9 %()s.d_-]{1,24}") {
+        let scratch = Path::new("/d").join(&folder).join("s.part.mp4");
+        let (_, name) = super::super::ytdlp_output::ytdlp_output(&scratch);
+        let (literal, fields) = read(&format!("{}{}", name.to_string_lossy(), output_suffix(None)));
         prop_assert_eq!(fields, Vec::<String>::new());
-        prop_assert_eq!(literal, scratch.to_string_lossy().into_owned());
+        prop_assert_eq!(literal, "s.part.mp4".to_string());
     }
 
     /// The format names the hinted language whatever tag it is, and

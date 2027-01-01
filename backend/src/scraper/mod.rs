@@ -41,3 +41,4 @@ pub mod subtitle_language;
 #[path = "table_provider_test.rs"]
 pub(crate) mod table_provider;
 pub mod track_preference;
+pub(crate) mod unreached;

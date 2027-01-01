@@ -204,6 +204,7 @@ where
             quality,
             &path_env,
             &args.mode,
+            &dest,
             &mut on_progress,
         )
         .await?;

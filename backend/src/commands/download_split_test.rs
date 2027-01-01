@@ -46,42 +46,16 @@ fn a_master_with_its_audio_in_the_variants_keeps_the_one_file_format() {
 }
 
 #[test]
-fn the_output_template_numbers_the_parts_after_the_scratch() {
-    let scratch = Path::new("/d/.ani-gui-parts/.ani-gui-7-0123456789abcdef-0.part.mp4");
+fn a_split_run_numbers_its_parts_after_the_scratch_name() {
     assert_eq!(
-        output_template(scratch),
-        PathBuf::from(
-            "/d/.ani-gui-parts/.ani-gui-7-0123456789abcdef-0.part.mp4.%(autonumber)d.mp4"
-        )
+        output_suffix(Some(&plan_for_tests())),
+        ".%(autonumber)d.mp4"
     );
 }
 
 #[test]
-fn a_percent_in_the_folder_reaches_yt_dlp_doubled() {
-    // A folder named `100% %(id)s` is a folder, not a template field.
-    let scratch = Path::new("/d/100% %(id)s/.ani-gui-parts/s.part.mp4");
-    assert_eq!(
-        output_template(scratch),
-        PathBuf::from("/d/100%% %%(id)s/.ani-gui-parts/s.part.mp4.%(autonumber)d.mp4")
-    );
-}
-
-#[test]
-fn the_one_file_path_writes_to_the_scratch_itself() {
-    let scratch = Path::new("/d/s.part.mp4");
-    assert_eq!(output(None, scratch), scratch.to_path_buf());
-}
-
-#[test]
-fn a_percent_in_the_folder_reaches_yt_dlp_doubled_on_the_one_file_path_too() {
-    // yt-dlp reads its output as a template whether or not the
-    // download is split: `%(id)s` in the folder's name would be filled
-    // in, and the file written somewhere other than the scratch.
-    let scratch = Path::new("/d/100% %(id)s/.ani-gui-parts/s.part.mp4");
-    assert_eq!(
-        output(None, scratch),
-        PathBuf::from("/d/100%% %%(id)s/.ani-gui-parts/s.part.mp4")
-    );
+fn the_one_file_path_writes_to_the_scratch_name_itself() {
+    assert_eq!(output_suffix(None), "");
 }
 
 #[test]
@@ -115,9 +89,10 @@ fn every_name_the_parts_take_is_a_valid_windows_name() {
             assert!(portable(&derived), "{derived}");
         }
     }
-    let template = output_template(&scratch);
-    let name = template.file_name().expect("a name").to_string_lossy();
-    // The one field yt-dlp fills in, which it fills with digits.
+    // The name yt-dlp is given, the scratch's own, then the part's
+    // number: the one field it fills in, which it fills with digits.
+    let (_, given) = super::super::ytdlp_output::ytdlp_output(&scratch);
+    let name = format!("{}{PARTS_TEMPLATE}", given.to_string_lossy());
     let filled = name.replace("%(autonumber)d", "1");
     assert!(portable(&filled), "{name}");
 }

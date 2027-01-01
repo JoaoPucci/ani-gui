@@ -235,6 +235,10 @@ where
 /// - A pool whose pick is rejected keeps the walk going — the next
 ///   alias may carry the real show (the Stone Ocean recovery).
 /// - [`AniError::Upstream`] from a search stops the walk.
+/// - A search whose request never reached the site
+///   ([`Provider::last_attempt_unreached`]) stops the walk too, on the
+///   transient verdict of what it met: the site is not reached for the
+///   names after it either. A search the site had keeps it going.
 /// - `episode` must name an episode the provider lists; anything else
 ///   is a transient dead end, not evidence of absence.
 ///
@@ -256,8 +260,9 @@ where
     let entry_titles: Vec<&str> = std::iter::once(req.title)
         .chain(req.alt_titles.iter().map(String::as_str))
         .collect();
-    // The transient failures met along the way — none ends the walk,
-    // and the exhausted walk surfaces one of them.
+    // The transient failures met along the way — none ends the walk
+    // but a search that never reached the site, and the walk they end
+    // surfaces one of them.
     let mut transients = Transients::default();
     let mut any_answered_dead_end = false;
     // A show was picked and its episode chain answered a dead end —
@@ -452,8 +457,17 @@ where
                 });
             }
             Err(e) => {
-                tracing::debug!(error = ?e, "walk: search failed transiently");
+                // Read before anything else asks the client.
+                let unreached = client.last_attempt_unreached();
+                tracing::debug!(error = ?e, unreached, "walk: search failed transiently");
                 transients.note(WalkStage::Search, e, attempt_at(client));
+                // A site the request never reached is not reached for
+                // the next name either: no further name is asked of it,
+                // and the verdict is chosen from what was met, as when
+                // every name is spent.
+                if unreached {
+                    break;
+                }
             }
         }
     }

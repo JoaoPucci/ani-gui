@@ -10,7 +10,8 @@
  *
  * With the switch on:
  * - the show page draws one "1–2" tile for the file, and the hole as an
- *   episode that cannot be played right now, with "Check again";
+ *   episode that cannot be played right now, with "Check again", which
+ *   a click checks again, the page staying put to say it still cannot;
  * - search keeps 9102 where it stands, marked "No video", its poster
  *   stepped back and the larger one hover shows kept away, and so do the
  *   search box's live results;
@@ -375,9 +376,39 @@ for (const on of [false, true]) {
 				await expect(play).toContainText("Can't be played right now");
 				await expect(play).toContainText('Check again');
 			} else {
-				await expect(play).toContainText('Episode 4', { timeout: 30_000 });
-				await expect(play).not.toContainText("Can't be played right now");
+				// Four was watched, the last the count holds: Play replays it,
+				// and says nothing else.
+				await expect(play).toHaveText(/^▸\s*Replay · Episode 4$/, { timeout: 30_000 });
 			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: a click on the show page's held tile checks again and stays put`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			await showPage(page);
+			// On, the hole at 5; off, past the count of 4.
+			const held = tile(page, 5);
+			await expect(held).toContainText(on ? "Can't be played right now" : 'Not listed yet', {
+				timeout: 30_000
+			});
+			await held.click();
+			// The check again finds it as held as before: the notice says
+			// so, and the page stays on the show.
+			await expect(
+				page
+					.getByText(
+						on
+							? "Episode 5 still can't be played. Try again later."
+							: 'Still not in the streaming catalogue.'
+					)
+					.first()
+			).toBeVisible({ timeout: 30_000 });
+			await expect(page).toHaveURL(new RegExp(`/anime/${SHOW_ID}([?#]|$)`));
+			await expect(held).toContainText(on ? "Can't be played right now" : 'Not listed yet');
 		} finally {
 			await stopApp(app);
 		}

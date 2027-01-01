@@ -248,6 +248,7 @@ async fn transfer_with(
         &mut |_| {},
         pacing,
         selection,
+        None,
     )
     .await
 }
@@ -355,11 +356,15 @@ async fn the_video_and_the_chosen_audio_are_fetched_apart_and_joined() {
         .filter(|w| w[0] == "-i")
         .map(|w| w[1].as_str())
         .collect();
-    // The scratch as yt-dlp reads it: a `%` the folder holds is doubled
-    // in the template.
-    let scratch = template
-        .trim_end_matches(".%(autonumber)d.mp4")
-        .replace("%%", "%");
+    // yt-dlp is given the scratch's own name, in its folder; the join
+    // reads the parts and writes the scratch by their whole paths.
+    let scratch = join.last().expect("the join writes the scratch").clone();
+    let name = std::path::Path::new(&scratch)
+        .file_name()
+        .expect("a name")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(template, format!("{name}.%(autonumber)d.mp4"), "{yt:?}");
     assert_eq!(
         inputs,
         vec![format!("{scratch}.1.mp4"), format!("{scratch}.2.mp4")],
@@ -653,6 +658,9 @@ fn state_for(td: &tempfile::TempDir, provider: &std::sync::Arc<TableProvider>) -
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     }
 }

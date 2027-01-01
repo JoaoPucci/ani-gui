@@ -110,6 +110,9 @@ impl<P: Provider + ?Sized> Provider for Memo<'_, P> {
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         self.inner.bound_attempt(deadline);
     }
+    fn last_attempt_unreached(&self) -> bool {
+        self.inner.last_attempt_unreached()
+    }
     fn take_heard_servers(
         &self,
     ) -> Vec<(u64, Vec<crate::scraper::embed_hosts::servers::ServerEmbed>)> {

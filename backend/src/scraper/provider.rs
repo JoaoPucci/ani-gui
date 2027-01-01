@@ -419,6 +419,17 @@ pub trait Provider: Send + Sync {
         let _ = deadline;
     }
 
+    /// Whether this provider's latest request failed before it reached
+    /// the site: its transport never sent the request
+    /// ([`crate::scraper::fetch::Fetch::last_attempt_unreached`]). A
+    /// walk of the show's names reads it right after a search fails,
+    /// and asks no further name of a site it could not reach. False
+    /// from a provider whose transport cannot tell, which is the
+    /// default.
+    fn last_attempt_unreached(&self) -> bool {
+        false
+    }
+
     /// The server rows this client read since it was last asked, each
     /// under the provider's id of the episode it read them for, handed
     /// over once: what a walk read on its way, for a sink to keep
