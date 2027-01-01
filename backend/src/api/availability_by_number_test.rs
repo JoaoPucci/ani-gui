@@ -434,3 +434,6 @@ async fn with_the_switch_off_the_warm_is_the_released_warm() {
         );
     }
 }
+
+#[path = "availability_card_chain_test.rs"]
+mod chain;

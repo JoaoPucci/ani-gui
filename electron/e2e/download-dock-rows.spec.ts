@@ -59,17 +59,20 @@ const show = (id: string, title: string, episodes: number) => ({
 
 /** The shows downloads are started from. The first three are the
  *  titles the broken rows were reported with; the fourth is longer
- *  than any row has room for. */
+ *  than any row has room for. Bleach and Frieren have 1100 episodes,
+ *  so their range rows carry the widest episode labels such a show
+ *  gives a row: one for a range from a later episode, one for a range
+ *  from episode 1. */
 const SHOWS = {
 	gintama: show('9101', 'Gintama.', 12),
-	bleach: show('9102', 'BLEACH: Sennen Kessen-hen - Ketsubetsu-tan', 14),
+	bleach: show('9102', 'BLEACH: Sennen Kessen-hen - Ketsubetsu-tan', 1100),
 	chainsaw: show('9103', 'Chainsaw Man: Reze-hen', 1),
 	long: show(
 		'9104',
 		'Kono Subarashii Sekai ni Shukufuku wo! 3: Bonus Stage of an Extraordinarily Long Name',
 		12
 	),
-	frieren: show('9105', "Frieren: Beyond Journey's End", 28)
+	frieren: show('9105', "Frieren: Beyond Journey's End", 1100)
 } as const;
 const ALL_SHOWS = Object.values(SHOWS);
 
@@ -225,12 +228,14 @@ const progress = (page: Page, index: number, line: string) =>
 	emit(page, index, 'progress', { line });
 
 /** Opens `s`'s page from Home, the way a reader does, and starts a
- *  download of its first episode, or of all of it. */
+ *  download of its first episode, of all of it, or of the episodes
+ *  `range` names. */
 async function startDownload(
 	page: Page,
 	locale: string,
 	s: (typeof ALL_SHOWS)[number],
-	all: boolean
+	all: boolean,
+	range?: { from: number; to: number }
 ): Promise<void> {
 	await page.mouse.click(1, 1);
 	if (!page.url().includes(`/anime/${s.id}`)) {
@@ -254,10 +259,10 @@ async function startDownload(
 		await dialog.getByRole('button', { name: message(locale, 'download', 'mode_range') }).click();
 		await dialog
 			.getByRole('spinbutton', { name: message(locale, 'download', 'range_to_aria_label') })
-			.fill('1');
+			.fill(String(range?.to ?? 1));
 		await dialog
 			.getByRole('spinbutton', { name: message(locale, 'download', 'range_from_aria_label') })
-			.fill('1');
+			.fill(String(range?.from ?? 1));
 	}
 	await dialog.getByRole('button', { name: message(locale, 'download', 'button_confirm') }).click();
 	await expect(dialog).toHaveCount(0);
@@ -507,8 +512,13 @@ for (const locale of ['en', 'pt-BR', 'es-419', 'ru']) {
 			await expect(page.locator('#dl-dock-pop li.dl-row .dl-row-ep')).toHaveCount(0);
 
 			// Then the rest, one row per state.
-			await startDownload(page, locale, SHOWS.bleach, true); // 1: range, under way, with speed
-			await progress(page, 1, 'Playing episode 10');
+			// 1: a range from a later episode, under way, with speed, with
+			// the widest label a show of 1100 episodes gives a row:
+			// "Ep 1098 (1090 of 1092)". The label's digits are all one
+			// width (tabular figures), so any label whose three numbers
+			// have four digits each is exactly as wide as this one.
+			await startDownload(page, locale, SHOWS.bleach, false, { from: 9, to: 1100 });
+			await progress(page, 1, 'Playing episode 1098');
 			await progress(page, 1, 'status.download.rate 9856000');
 			await startDownload(page, locale, SHOWS.gintama, false); // 2: done
 			await emit(page, 2, 'done', { dest_dir: '/tmp/ani-gui-e2e-downloads' });
@@ -531,8 +541,10 @@ for (const locale of ['en', 'pt-BR', 'es-419', 'ru']) {
 			await startDownload(page, locale, SHOWS.long, false); // 6
 			await startDownload(page, locale, SHOWS.gintama, true); // 7
 			await startDownload(page, locale, SHOWS.frieren, false); // 8
-			await startDownload(page, locale, SHOWS.frieren, true); // 9
+			// 9: a range from episode 1, under way: "Ep 1061 of 1100".
+			await startDownload(page, locale, SHOWS.frieren, true);
 			await expect.poll(() => streamCount(page)).toBe(10);
+			await progress(page, 9, 'Playing episode 1061');
 			await startDownload(page, locale, SHOWS.bleach, false); // queued
 			await expect.poll(() => streamCount(page)).toBe(10);
 
@@ -546,6 +558,18 @@ for (const locale of ['en', 'pt-BR', 'es-419', 'ru']) {
 			await expect(rows.filter({ has: page.locator(':scope > .dl-row-bar') })).toHaveCount(6);
 			await expect(rows.filter({ has: page.locator(':scope > span.dl-row-error') })).toHaveCount(2);
 			await expect(rows.filter({ has: page.locator(':scope > .dl-row-report') })).toHaveCount(2);
+			// The range rows carry the long labels the rows are measured with.
+			const fill = (key: string, values: Record<string, string>) =>
+				Object.entries(values).reduce(
+					(text, [name, value]) => text.replace(`{${name}}`, value),
+					message(locale, 'download', key)
+				);
+			for (const label of [
+				fill('dock_ep_label_range_place', { episode: '1098', position: '1090', total: '1092' }),
+				fill('dock_ep_label_range_progress', { current: '1061', total: '1100' })
+			]) {
+				await expect(pop.getByText(label, { exact: true }), label).toHaveCount(1);
+			}
 			await checkViews(page, `${locale}-all`, 11);
 		} finally {
 			await stopApp(app);

@@ -5,7 +5,7 @@
 
 use super::{airing_status, AiringStatus};
 use crate::error::Result;
-use crate::meta::anilist::{post_graphql_public, ANILIST_API};
+use crate::meta::anilist::post_graphql_public;
 use crate::meta::anilist_pages::{whole_pages, Page};
 
 #[path = "anilist_airing_batch_page.rs"]
@@ -88,7 +88,7 @@ async fn fetch_batch(
     ids: BatchIds<'_>,
     base_override: Option<&str>,
 ) -> Result<std::collections::HashMap<u32, AiringStatus>> {
-    let url = base_override.unwrap_or(ANILIST_API);
+    let url = base_override.unwrap_or(crate::meta::anilist::stand_in::api());
     let (all, query, var, by_mal) = match ids {
         BatchIds::AniList(ids) => (ids, AIRING_BATCH_GQL, "ids", false),
         BatchIds::Mal(ids) => (ids, AIRING_BATCH_BY_MAL_GQL, "malIds", true),

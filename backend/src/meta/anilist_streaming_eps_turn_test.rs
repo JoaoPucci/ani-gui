@@ -211,8 +211,12 @@ async fn callers_that_leave_a_lane_waiting_for_its_turn_leave_the_gate_free() {
     assert!(card_at(&client, lane, &base, 1, Duration::ZERO)
         .await
         .is_ok());
+    // Its lane held for the turn, not still gathering: a lane counts as
+    // waiting from its first lookup.
     let waiting = crate::held::until("the card's lookup waits for its turn", || {
-        gate.waiting() == 1
+        <crate::meta::anilist_streaming_eps::Streaming as crate::meta::anilist_batch::Kind>::lanes()
+            .held(lane)
+            && gate.waiting() == 1
     });
     tokio::select! {
         _ = card_at(&client, lane, &base, 2, Duration::ZERO) => panic!("answered inside the gap"),

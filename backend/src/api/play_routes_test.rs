@@ -319,7 +319,7 @@ pub(crate) fn history(state: &AppState) -> Vec<crate::history::HistoryEntry> {
 
 /// A player the configuration names that is not there: a hand-off
 /// resolves, then fails to start it, the same way in both twins.
-fn no_player(state: &AppState) {
+pub(crate) fn no_player(state: &AppState) {
     let config = crate::config::Config {
         external_player: "/nonexistent/ani-gui-test-player".into(),
         syncplay_binary: "/nonexistent/ani-gui-test-syncplay".into(),
@@ -1133,3 +1133,9 @@ async fn a_watch_token_this_backend_does_not_keep_is_not_on_record() {
         told.body
     );
 }
+
+#[path = "play_routes_switched_test.rs"]
+mod switched;
+
+#[path = "play_routes_remembered_test.rs"]
+mod remembered;
