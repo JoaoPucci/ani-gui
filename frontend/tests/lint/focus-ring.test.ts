@@ -46,7 +46,8 @@
 //   control whose resting rule sets the style.
 //
 // Whether a control shows its ring once and whole on screen is the
-// Electron e2e's (`electron/e2e/focus-rings.spec.ts`).
+// Electron e2e's (`electron/e2e/focus-rings.ts` and the specs that run
+// its walks).
 //
 // The ring is the app's colour, never a show's.
 //
