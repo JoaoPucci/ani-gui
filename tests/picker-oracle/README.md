@@ -48,7 +48,12 @@ says which pool.
 The driver is `backend/src/commands/play_native_walk_oracle_test.rs`,
 a test module beside the fixture tests, since it needs their recording
 seam. It carries the golden comparison, the two ignored tests the
-commands below run, and the tests of its own output format.
+commands below run, and the tests of its own output format. Its child
+`play_native_walk_play_oracle_test.rs` runs Play over the hand-written
+pools with Japanese written straight after a number, and asks that it
+resolves the listing the pick walk picks, or refuses where the walk
+refuses: the walk is the path the show page's check and the search
+cards take, and Play walks the titles on its own.
 
 ## Running it
 

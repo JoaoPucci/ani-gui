@@ -11,7 +11,7 @@
  * two episodes (`source-joined:v1:`, seeded in the profile's cache for
  * every source, as joined.spec does). Everything else the pages ask is
  * stubbed as in real-play.ts, and the card's session is a guess as in
- * focus-rings.spec.ts.
+ * the player walk of focus-rings.ts (player-focus-rings.spec.ts).
  *
  * The card plays episode 6. Two cases:
  *

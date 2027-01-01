@@ -14,6 +14,9 @@
 
 use super::*;
 
+#[path = "play_native_walk_play_oracle_test.rs"]
+mod play;
+
 /// One pool as the oracle writes it: an entry known by `titles` with
 /// `count` and `entry_year`, every title's search answering with the
 /// rows `(slug, title, episodes)`. Every listing numbers its rows from

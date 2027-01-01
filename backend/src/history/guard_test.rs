@@ -88,3 +88,44 @@ fn a_wait_on_the_guard_leaves_the_runtime_free() {
         "a task waiting on the guard held the runtime's only worker"
     );
 }
+
+/// Writers of one history take turns; a history of its own is not in
+/// their way. Each history the process holds has a lock of its own, so
+/// a hold on one file, waiting on the disk to sync its write, holds up
+/// no work on another — the test binary's states each keep a history
+/// of their own, and one lock for all of them queued every test that
+/// asks its history anything behind every other test's writes.
+#[test]
+fn a_hold_on_one_history_leaves_another_history_free() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (held_path, free_path) = (tmp.path().join("held"), tmp.path().join("free"));
+    let (taken_tx, taken_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        guard::hold(&held_path, |_| {
+            taken_tx.send(()).ok();
+            release_rx.recv().ok();
+        });
+    });
+    taken_rx.recv().expect("the first history is held");
+    let watch = crate::held::queue(free_path.display().to_string());
+    let other = {
+        let free_path = free_path.clone();
+        std::thread::spawn(move || guard::epoch(&free_path))
+    };
+    // The other history's hold either ends, or finds its lock taken
+    // and says so just before it waits: one of the two always comes.
+    let waited = loop {
+        if other.is_finished() {
+            break false;
+        }
+        if watch.has_joined() {
+            break true;
+        }
+        std::thread::yield_now();
+    };
+    release_tx.send(()).ok();
+    holder.join().expect("holder");
+    other.join().expect("the other history's hold");
+    assert!(!waited, "a hold on another history waited for the one held");
+}

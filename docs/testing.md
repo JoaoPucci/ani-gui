@@ -71,16 +71,32 @@ frontend/
 ## Running tests locally
 
 ```sh
+# Every line runs from the repository root.
 # Bash (the arch harness)
 tests/bash/helpers/install-bats.sh    # one-time, pins bats-core + plugins
 tests/bash/helpers/run-suite.sh
 
-# Rust backend
-cd backend && cargo test --workspace
-cd backend && cargo test --test proptests
+# Rust backend (on Linux and Windows it needs yt-dlp, ffmpeg and
+# ffprobe on PATH: a few cases download through the real yt-dlp and
+# ffmpeg and read the file with ffprobe,
+# backend/src/commands/download_audio_real_tools_test.rs. CI runs the
+# yt-dlp the packages bundle, from the pin in DEPS in
+# electron/scripts/fetch-linux-deps.mjs and fetch-windows-deps.mjs,
+# through .github/actions/bundled-ytdlp; its Windows leg runs the
+# installer's ffmpeg, the zip pinned in INSTALL_TIME_DEPS in
+# electron/scripts/fetch-windows-deps.mjs)
+(cd backend && cargo test --workspace)
+(cd backend && cargo test --test proptests)
+# ... with the yt-dlp the packages bundle, as CI runs it (x86_64 Linux):
+# the Linux fetcher stages it beside the packages' other tools, so it
+# goes on PATH alone rather than with that folder
+(cd electron && pnpm run fetch:linux-deps)
+mkdir -p /tmp/ani-gui-ytdlp
+ln -sf "$PWD/electron/build-resources/linux/bin/yt-dlp" /tmp/ani-gui-ytdlp/yt-dlp
+(cd backend && PATH="/tmp/ani-gui-ytdlp:$PATH" cargo test --workspace)
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
-cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
+(cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace)
 # ... and as CI runs it, offline: every request that honours the proxy
 # variables goes to a proxy that refuses it and records it, and the run
 # fails if one headed off this machine, even with every test green.
@@ -89,14 +105,14 @@ cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo 
 # The guard is run as its binary: `cargo run` would hand the suite its
 # package variables, and cargo rebuilds crates whose build scripts watch
 # them, ring among them
-cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features
+(cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features)
 
 # Frontend
-cd frontend && pnpm test
-cd frontend && pnpm test:acceptance
+(cd frontend && pnpm test)
+(cd frontend && pnpm test:acceptance)
 
 # Electron main-process helpers (node:test over electron/lib/*.test.cjs)
-cd electron && pnpm test
+(cd electron && pnpm test)
 
 # Architectural invariants (always fast; ci_caches.sh, flag_overrides.sh,
 # test_run_key.sh and electron_unit.sh, and the bats
@@ -155,15 +171,26 @@ switches, display check, environment (a flags file the shell left set
 dropped, `electron/lib/e2e-launch-env.cjs`) and policy guard (over the
 app's output alone, since Playwright is not attached to its pages).
 
-The same helper keeps the backend off the network. A spec can set its
+The same helper keeps the app off the network. A spec can set its
 stubs only once the app is up, by which time the first page has
-already made its requests. Every launch therefore points the backend's
-proxy settings at a local proxy that refuses every connection and
-records it (`outboundAttempts`). Loopback is exempt, so a spec's own
-local servers still answer. `smoke.spec.ts` checks that a request only
-GitHub could answer ends up at that proxy instead. A spec whose page
-should run on stubs alone does four things: it finds the app's window
-with `appWindow` before setting any route, sets `refuseUnstubbed`
+already made its requests. Every launch therefore points the app at a
+local proxy that refuses every connection and records it
+(`outboundAttempts`). The backend gets the proxy through the proxy
+variables. Chromium gets it on its command line too, because on a
+desktop whose proxy settings it reads (GNOME, KDE and the desktops
+built on them) Chromium follows those settings instead of the
+variables (`proxySwitches` in `electron/lib/e2e-launch-env.cjs`).
+Loopback is exempt, so a spec's own local servers still answer.
+`smoke.spec.ts` checks that a request only GitHub could answer ends up
+at that proxy instead. `chromium-proxy.spec.ts` checks the same for a
+request the main process's session makes. It launches the app on a
+KDE desktop of its own, set to use no proxy, so it fails without the
+switch on CI and on a developer's machine alike. Its second case
+starts `spawnPackagedApp` under a program that prints the command line
+it was handed in the app's place, and requires the switch there,
+naming the proxy the environment names. A spec whose page should run
+on stubs alone does four things: it finds the app's window with
+`appWindow` before setting any route, sets `refuseUnstubbed`
 (which takes that window) before its stubs, mounts the page again with
 `remountFirstPage`, and asserts that no request was left unanswered.
 `smoke.spec.ts` and `keyring-unresponsive.spec.ts` do. The window comes
@@ -281,21 +308,28 @@ already gone stuck without having painted, which no healthy launch
 does. While Playwright's launch is pending, the helper watches the
 app's output for that signature (`isBootStall` in
 `electron/lib/cold-launch.cjs`, tested on recorded CI output). When it
-appears, the helper stops that app through its own process group,
-waits for its backend to stop and restores the profile as the spec
-left it. Then it launches once more. A second stall fails the test, as
-does a stall in a launch that names no `profile`. Any other failure
-propagates as it came. The relaunch is written to the test's stderr
-with the abandoned launch's output, which the CI log shows even when
-the test passes, and is attached to the test's report. As soon as the
+appears, the helper kills that app outright through its own process
+group, waits for its backend to stop and restores the profile as the
+spec left it. It never asks the app to quit: a quit lets Playwright's
+pending launch go on against a main process on its way out, and
+Playwright's own listener then fails in a way nothing can catch, which
+fails the test and tears it down under the relaunch. Then it launches
+once more. A second stall fails the test, as does a stall in a launch
+that names no `profile`. A stall in a launch whose test has already
+been torn down (`tornDown` in `electron/e2e/policy-guard.ts`) fails
+that launch with no relaunch, the test having failed already. Any
+other failure propagates as it came. The relaunch is written to the
+test's stderr with the abandoned launch's output, which the CI log
+shows even when the test passes, and is attached to the test's
+report. As soon as the
 stall is seen, the test's timeout grows by the time the stalled launch
 has taken and the most stopping it can take. A launch started less
 than about 16 s before its test's timeout is not rescued: the timeout
 comes before the stall can be seen.
 `boot-stall.spec.ts` makes the stall in the packaged app with
 Chromium's `--renderer-startup-dialog`, which pauses every renderer as
-it starts, and runs the relaunch, a second stall and a launch without
-a profile.
+it starts, and runs the relaunch, a second stall, a launch without a
+profile, and a stall whose test is torn down during the abandon.
 
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
@@ -402,7 +436,9 @@ in a process group of its own; `electron/lib/own-group.cjs` sends
 SIGTERM to the app's main process alone, then SIGKILL to its group if
 the app is still there, and only while the group is provably the app's:
 its main process not yet reaped, leading the group, running the binary
-it was launched from. SIGTERM to the whole group would kill Chromium's
+it was launched from. (The abandon of a stalled launch, above, is the
+one stop that sends no SIGTERM and kills the group at once.) SIGTERM to
+the whole group would kill Chromium's
 helpers in the same instant as the main process, and the app would
 usually end by that signal instead of quitting
 (`electron/lib/termination-signals.cjs`, which keeps Chromium from
@@ -441,11 +477,19 @@ it quits. A spec may still call `app.close()` to watch the app quit by
 itself (`keyring-unresponsive.spec.ts`), as long as `stopApp` follows.
 The teardown also waits for any stop still under way, such as one the
 cold-launch retry stopped waiting for, so the next test does not start
-beside it. `stop-app-guard.spec.ts` runs the guard's check. The guard
-runs the specs rather than reading them: whether a `.close()` ends the
-app depends on what its receiver is, which a `grep` cannot tell. It
+beside it. It waits, too, for a launch the test left under way, for up
+to 20 s, and stops what that launch hands over; one still pending then
+fails the test, named. Once the teardown has begun, the launch helper
+starts no launch for that test while it is Playwright's current one:
+the body of a test the worker stopped on an unhandled error goes on
+running, and its app would be recorded after the teardown had stopped
+the test's apps (`torn-down.spec.ts`, `torn-down-launch.spec.ts`).
+`stop-app-guard.spec.ts` runs the guard's check. The guard runs the
+specs rather than reading them: whether a `.close()` ends the app
+depends on what its receiver is, which a `grep` cannot tell. It
 does not see `spawnPackagedApp`'s children, which
-`terminal-closed.spec.ts` stops itself, nor an app launched in a
+`terminal-closed.spec.ts` stops itself and `chromium-proxy.spec.ts`
+waits out (its child is a program that exits on its own), nor an app launched in a
 `beforeAll`, outside any test; no spec launches one there.
 
 CI runs the same suite on X11, under Xvfb (`xvfb-run`): GitHub's
@@ -563,7 +607,12 @@ unpacking it, so all four test the same build. Each shard runs its
 part with `playwright test --shard=N/4`, on a runner of its own.
 Playwright deals out whole spec files, in order, by test count rather
 than by time, so a long spec file stays whole in one shard and the
-slowest shard sets how long the suite takes. A shard runs under the
+slowest shard sets how long the suite takes. Files are dealt in path
+order, so where a file falls depends on its name and on how many tests
+come before it. The focus-ring walks are four spec files
+(`app-pages-`, `franchise-`, `home-` and `player-focus-rings.spec.ts`,
+sharing `focus-rings.ts`) because as one file they took about eight
+minutes of one shard. A shard runs under the
 configuration the whole suite ran under: one worker, so one app at a
 time on the shard's own Xvfb display, and no retries. What differs is
 that each shard starts on a fresh runner, and a spec file may follow
@@ -758,7 +807,7 @@ and two records hold what they answer:
   checks every answer against the backend, and the `scenario_*_test.rs`
   files assert the decisions the scenarios used to assert in the
   renderer. The Electron focus-ring walks
-  (`electron/e2e/focus-rings.spec.ts`) also serve some of these answers,
+  (`electron/e2e/focus-rings.ts`) also serve some of these answers,
   looked up by the case's name: a case renamed or dropped fails those
   walks. A scenario's new inputs are written by running it with
   `WATCH_ORDER_RECORD=1`, then

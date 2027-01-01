@@ -200,6 +200,7 @@ fn a_numbering_repair_finishing_late_leaves_a_newer_listing() {
         unread_past: None,
         heard: None,
         read_from: Default::default(),
+        separate_audio: false,
     };
     crate::commands::numbering_offset::retag_from_resolve(&state, &native);
     crate::commands::numbering_offset::retag_from_listing(

@@ -124,6 +124,13 @@ pub(crate) struct TableProvider {
     /// site's search answering by what the query contains.
     searches: Vec<(String, Answer<Vec<BrowseHit>>)>,
     search_default: Answer<Vec<BrowseHit>>,
+    /// The needles whose searches fail on a connection the site
+    /// refused, and whether every search no needle matches does.
+    refused: Vec<String>,
+    refuses_by_default: bool,
+    /// Whether the latest request failed so
+    /// ([`Provider::last_attempt_unreached`]).
+    unreached: std::sync::atomic::AtomicBool,
     listings: HashMap<Show, Answer<Vec<EpisodeRef>>>,
     listings_default: Answer<Vec<EpisodeRef>>,
     modes: HashMap<(u64, String), Answer<bool>>,
@@ -161,6 +168,9 @@ impl TableProvider {
             id: crate::provider_set::ProviderSet::TEST_DEFAULT,
             searches: Vec::new(),
             search_default: Answer::Ok(Vec::new()),
+            refused: Vec::new(),
+            refuses_by_default: false,
+            unreached: std::sync::atomic::AtomicBool::new(false),
             listings: HashMap::new(),
             listings_default: Answer::fails(not_found),
             modes: HashMap::new(),
@@ -297,6 +307,21 @@ impl TableProvider {
         self
     }
 
+    /// A search whose query contains `needle` fails on a connection
+    /// the site refused: [`AniError::Network`], from a request that
+    /// never reached the site ([`Provider::last_attempt_unreached`]).
+    pub(crate) fn refusing_connection(mut self, needle: &str) -> Self {
+        self.refused.push(needle.to_string());
+        self.hits(needle, Answer::fails(|| AniError::Network))
+    }
+
+    /// Every search no `hits` entry matches fails on a connection the
+    /// site refused, as [`Self::refusing_connection`]'s do.
+    pub(crate) fn refusing_connections(mut self) -> Self {
+        self.refuses_by_default = true;
+        self.search_default(Answer::fails(|| AniError::Network))
+    }
+
     /// What every search no `hits` entry matches answers.
     pub(crate) fn search_default(mut self, answer: impl Into<Answer<Vec<BrowseHit>>>) -> Self {
         self.search_default = answer.into();
@@ -348,6 +373,7 @@ impl TableProvider {
                 master_url: master_url.to_string(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
         )
     }
@@ -489,6 +515,8 @@ impl TableProvider {
     }
 
     async fn note(&self, asked: Asked) {
+        self.unreached
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         self.log
             .lock()
             .expect("asked")
@@ -530,9 +558,16 @@ impl Provider for TableProvider {
         if let Some(hold) = &self.search_hold {
             hold.wait().await;
         }
-        self.searches
+        let matched = self
+            .searches
             .iter()
-            .find(|(needle, _)| query.contains(needle.as_str()))
+            .find(|(needle, _)| query.contains(needle.as_str()));
+        let refused = matched.map_or(self.refuses_by_default, |(needle, _)| {
+            self.refused.contains(needle)
+        });
+        self.unreached
+            .store(refused, std::sync::atomic::Ordering::SeqCst);
+        matched
             .map_or(&self.search_default, |(_, answer)| answer)
             .get()
     }
@@ -584,6 +619,10 @@ impl Provider for TableProvider {
 
     fn last_attempt_at(&self) -> Option<tokio::time::Instant> {
         self.stamp
+    }
+
+    fn last_attempt_unreached(&self) -> bool {
+        self.unreached.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
@@ -691,6 +730,10 @@ impl<P: Provider> Provider for Gated<'_, P> {
         *self.last_attempt_at.lock().expect("stamp")
     }
 
+    fn last_attempt_unreached(&self) -> bool {
+        self.inner.last_attempt_unreached()
+    }
+
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
         self.inner.take_heard_servers()
     }
@@ -730,6 +773,14 @@ impl<P: Provider + ?Sized> Provider for &P {
         (**self).quality_stream_url(source, quality).await
     }
 
+    async fn quality_stream(
+        &self,
+        source: &StreamSource,
+        quality: &str,
+    ) -> Result<crate::scraper::hls::Selected> {
+        (**self).quality_stream(source, quality).await
+    }
+
     async fn stream_for(
         &self,
         episode_id: u64,
@@ -753,6 +804,10 @@ impl<P: Provider + ?Sized> Provider for &P {
 
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         (**self).bound_attempt(deadline);
+    }
+
+    fn last_attempt_unreached(&self) -> bool {
+        (**self).last_attempt_unreached()
     }
 
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {
@@ -794,6 +849,14 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
         (**self).quality_stream_url(source, quality).await
     }
 
+    async fn quality_stream(
+        &self,
+        source: &StreamSource,
+        quality: &str,
+    ) -> Result<crate::scraper::hls::Selected> {
+        (**self).quality_stream(source, quality).await
+    }
+
     async fn stream_for(
         &self,
         episode_id: u64,
@@ -817,6 +880,10 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         (**self).bound_attempt(deadline);
+    }
+
+    fn last_attempt_unreached(&self) -> bool {
+        (**self).last_attempt_unreached()
     }
 
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {

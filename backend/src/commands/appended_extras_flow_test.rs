@@ -84,6 +84,9 @@ fn state_over(td: &tempfile::TempDir, provider: &Arc<TableProvider>) -> crate::a
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     }
 }
@@ -313,7 +316,7 @@ fn recording_tool(bin: &std::path::Path, log: &std::path::Path) {
     std::fs::write(
         &p,
         format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; fi; prev=\"$a\"; done\nexit 0\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; fi; prev=\"$a\"; done\nexit 0\n",
             crate::stub_file::sh_quote(log)
         ),
     )

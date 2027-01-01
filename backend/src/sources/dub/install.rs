@@ -11,9 +11,10 @@
 //! install; and, while it is rechecked after a set-aside, how many of
 //! the [`super::sample::RECHECK`] clean checks it needs have come back.
 //!
-//! **Why here, and not in the cache.** "Clear cache" deletes every row
-//! of the metadata cache and every cached image; it leaves the state
-//! directory alone, as it leaves the watch history. A hit is evidence
+//! **Why here, and not in the cache.** "Clear metadata cache" deletes
+//! what the metadata cache holds of the services' answers, the dub
+//! check's verdicts among them ([`crate::cache::clear`]); it leaves the
+//! state directory alone, as it leaves the watch history. A hit is evidence
 //! that the source served a sub as a dub on this install: forgetting
 //! it with the cache would trust the source again, and play its fakes
 //! unchecked, because the viewer cleared space. The counter and the
