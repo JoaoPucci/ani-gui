@@ -58,6 +58,25 @@ describe('pushWatchedToTrackers', () => {
 		]);
 	});
 
+	// No bearer because the account has gone: nothing of the write is
+	// left, and it is let go of without a word, as with a bearer in hand.
+	it('lets a write go without a word when its try finds no bearer and its account has gone', async () => {
+		const reported: Provider[] = [];
+		const { d, calls } = deps({
+			connected: ['mal'],
+			bearerFor: () => null,
+			runWrite: async <T>(
+				_provider: Provider,
+				_kitsuId: string,
+				attempt: (held: HeldWrite) => Promise<T>
+			) => attempt({ left: () => [] }),
+			reportFailure: (provider: Provider) => reported.push(provider)
+		});
+		await pushWatchedToTrackers(d, 'kitsu-12', 1);
+		expect(calls).toEqual([]);
+		expect(reported).toEqual([]);
+	});
+
 	it('reports a write whose try finds no bearer either, and sends it nowhere', async () => {
 		const reported: [Provider, string | null][] = [];
 		const { d, calls } = deps({

@@ -116,6 +116,24 @@ describe('setEntryAcrossTrackers', () => {
 		expect(setEntry).toHaveBeenCalledWith('mal', 'tok-m', expect.anything());
 	});
 
+	it('counts a save superseded, not failed, when its try finds no bearer and its account has gone', async () => {
+		const noteFailure = vi.fn();
+		const out = await setEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => null,
+				getEntry: async () => null,
+				setEntry: async (p: Provider) => fakeEntry(p),
+				noteFailure,
+				runWrite: (_provider, _kitsuId, attempt) => attempt({ left: () => [] })
+			},
+			'kitsu-12',
+			{ status: 'planning', statusChanged: false, progress: 0 }
+		);
+		expect(out).toEqual({ written: 0, failed: 0, superseded: true });
+		expect(noteFailure).not.toHaveBeenCalled();
+	});
+
 	it('an unmappable setEntry (null) is neither written nor failed; a throw is a failure', async () => {
 		const getEntry = vi.fn<NonNullable<SetEntryDeps['getEntry']>>(
 			async (): Promise<EntryView | null> => null
@@ -247,6 +265,20 @@ describe('removeEntryAcrossTrackers', () => {
 		expect(ran).toEqual(['mal']);
 		expect(out).toEqual({ removed: 1, failed: 0 });
 		expect(removeEntry).toHaveBeenCalledWith('mal', 'tok-m', 'kitsu-12');
+	});
+
+	it('counts a removal superseded, not failed, when its try finds no bearer and its account has gone', async () => {
+		const out = await removeEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => null,
+				getEntry: async () => present,
+				removeEntry: async () => undefined,
+				runWrite: (_provider, _kitsuId, attempt) => attempt({ left: () => [] })
+			},
+			'kitsu-12'
+		);
+		expect(out).toEqual({ removed: 0, failed: 0, superseded: true });
 	});
 
 	it('a present tracker whose delete fails is reported as failed (partial removal)', async () => {
