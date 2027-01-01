@@ -69,7 +69,7 @@ export function createKindChange(
 		if (now.external_player !== before.external_player) command = now.external_player;
 		// The page holds it once `save` is called.
 		const saved = save({ ...now, external_player_kind: to, external_player: command });
-		void wrote;
+		if (command !== now.external_player) wrote();
 		await saved;
 	}
 }

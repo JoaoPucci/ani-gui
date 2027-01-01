@@ -29,8 +29,8 @@ export interface FieldsAt {
  *  `fields`. Called once the write has reached the fields: selected
  *  before, the value set after would leave the caret at its end. */
 export function selectWritten({ fields, focused }: FieldsAt): void {
-	void fields;
-	void focused;
+	const now = focused();
+	fields.find((field) => field != null && field === now)?.select();
 }
 
 /** For a write the page holds but has not drawn yet: `flush` draws it,
