@@ -242,6 +242,7 @@ async fn a_range_keeps_the_shows_remembered_language_past_the_track_cap() {
                 master_url: "https://cdn.example/master.m3u8".into(),
                 referer: None,
                 subtitles: long_listing(),
+                separate_audio: false,
             },
         )
         .mode(1001, "sub", true);
@@ -276,6 +277,7 @@ async fn a_ranges_later_episode_keeps_the_shows_remembered_language_too() {
         master_url: "https://cdn.example/master.m3u8".into(),
         referer: None,
         subtitles: long_listing(),
+        separate_audio: false,
     };
     let provider = TableProvider::new()
         .search_default(vec![BrowseHit {

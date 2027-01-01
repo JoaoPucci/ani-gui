@@ -12,7 +12,8 @@ This page covers the dev environment, the build pipeline, and debugging tips. Fo
 | `bats-core`, `bats-mock`, `bats-assert`, `bats-file` | pinned in `tests/bash/helpers/install-bats.sh` | bash tests |
 | `shellcheck`, `shfmt` | latest stable | bash linters |
 | `mpv` | any | optional escape-hatch player |
-| `ffmpeg`, `ffprobe` | the distribution's on Linux; on Windows the installer's build, pinned in `INSTALL_TIME_DEPS` in `electron/scripts/fetch-windows-deps.mjs` | one `cargo test` case downloads through the real ffmpeg and reads the file with ffprobe, on Linux and Windows, and fails naming the tool without them |
+| `ffmpeg`, `ffprobe` | the distribution's on Linux; on Windows the installer's build, pinned in `INSTALL_TIME_DEPS` in `electron/scripts/fetch-windows-deps.mjs` | a few `cargo test` cases download through the real ffmpeg and read the file with ffprobe, on Linux and Windows, and fail naming the tool without them |
+| `yt-dlp` | CI runs the build the packages bundle, pinned in `DEPS` in `electron/scripts/fetch-linux-deps.mjs` and `fetch-windows-deps.mjs`; locally any recent one on PATH | the cases among them that download through the real yt-dlp fail naming it without one |
 
 ## First-time setup
 
@@ -33,9 +34,13 @@ sudo curl -sSL -o /usr/local/bin/shfmt \
 # Rust sidecar backend
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 sudo apt install -y build-essential libssl-dev pkg-config
-# On Linux `cargo test` runs one download through the real ffmpeg and
-# reads it with ffprobe, and fails naming the tool without them
+# On Linux `cargo test` runs a few downloads through the real yt-dlp
+# and ffmpeg and reads them with ffprobe, and fails naming the tool
+# without them
 sudo apt install -y ffmpeg
+# and a yt-dlp: any recent one on PATH runs those cases; CI runs the
+# build the packages bundle, which docs/testing.md ("Running tests
+# locally") says how to put on PATH once the repo is cloned
 ```
 
 ```sh

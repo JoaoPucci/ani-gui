@@ -61,6 +61,7 @@ fn native() -> NativeResolved {
         unread_past: None,
         heard: None,
         read_from: Default::default(),
+        separate_audio: false,
     }
 }
 
