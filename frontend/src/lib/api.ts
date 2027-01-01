@@ -91,9 +91,9 @@ declare global {
 				defaultPath?: string;
 			}) => Promise<string | null>;
 			/** Open a native file picker dialog. Used by the settings
-			 *  page to let the user point at an external-player
-			 *  executable the lookup can't find. Returns the chosen
-			 *  absolute path or null on cancel. `filters` follows the
+			 *  page to let the user point at the external player's or
+			 *  Syncplay's program when the lookup can't find it.
+			 *  Returns the chosen absolute path or null on cancel. `filters` follows the
 			 *  Electron OpenDialog shape:
 			 *    [{ name: 'Executables', extensions: ['exe'] }] */
 			pickFile?: (options?: {

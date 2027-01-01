@@ -7,9 +7,10 @@
 // Each opens over the window that asked for it, as Chromium's and VS
 // Code's own pickers do. Handed a window, Electron makes the picker
 // modal to it: the app waits while the picker is open, and the picker
-// stays above the app's window. Opened without one, the app behind it
-// went on taking clicks, and on Linux the picker could come up behind
-// the app's window. A caller with no window of its own (none is known
+// is kept above the app's window wherever the desktop honours a
+// picker's parent. Opened without one, the app behind it went on
+// taking clicks, and on Linux the picker could come up behind the
+// app's window. A caller with no window of its own (none is known
 // today) still gets a picker, opened on its own as before.
 //
 // `dialog` and `BrowserWindow` are Electron's, passed in so the choice
@@ -56,9 +57,9 @@ function pickerHandlers(electron) {
       });
       return chosenPath(result);
     },
-    // Used by the settings page to let the user point at an
-    // external-player executable the backend's lookup can't find (a
-    // portable folder, an unusual install).
+    // Used by the settings page to let the user point at the external
+    // player's or Syncplay's program when the backend's lookup can't
+    // find it (a portable folder, an unusual install).
     async pickFile(event, options) {
       const filters = Array.isArray(options?.filters) ? options.filters : undefined;
       const result = await showPicker(electron, event?.sender, {
