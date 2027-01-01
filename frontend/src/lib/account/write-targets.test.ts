@@ -64,6 +64,26 @@ describe('writeBearer', () => {
 		expect(await writeBearer('anilist')).toBeNull();
 	});
 
+	// The lookup answers none for a sign-in under way. One that settles
+	// before that answer is read leaves no change to wait on and no
+	// origin to fall back to: the bearer is the one it settled on.
+	it('is the bearer a sign-in settled on while it was being looked up', async () => {
+		accountStore.setExpired('anilist', as('u1'));
+		accountStore.setConnecting('anilist');
+		const bearer = writeBearer('anilist');
+		accountStore.setConnected('anilist', { ...as('u1'), access_token: 'tok-u1-new' });
+		expect(await bearer).toBe('tok-u1-new');
+	});
+
+	it('is none when the change it waited on settled on no account during the lookup', async () => {
+		accountStore.setConnected('anilist', as('u1'));
+		accountStore.beginAccountChange('anilist');
+		accountStore.setConnecting('anilist');
+		const bearer = writeBearer('anilist');
+		accountStore.setDisconnected('anilist');
+		expect(await bearer).toBeNull();
+	});
+
 	it('is none for a first Connect', async () => {
 		accountStore.setConnecting('anilist');
 		expect(await writeBearer('anilist')).toBeNull();
