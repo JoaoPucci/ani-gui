@@ -16,6 +16,15 @@ describe('firstBearer', () => {
 		const failing = { bearerFor: () => Promise.reject(new Error('keyring')) };
 		expect(await firstBearer(failing, 'mal')).toBeNull();
 	});
+
+	it('answers none for a lookup that throws as it is asked', async () => {
+		const throwing = {
+			bearerFor: (): string => {
+				throw new Error('keyring');
+			}
+		};
+		expect(await firstBearer(throwing, 'mal')).toBeNull();
+	});
 });
 
 describe('bearerNow', () => {
