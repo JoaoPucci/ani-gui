@@ -29,9 +29,9 @@
 //
 // Which messages. A message's name is its file's name, an underscore
 // and its key (docs/i18n.md), and the rule reads every name ending in
-// `_single`. Not covered: a message for a show of one video that is
-// not named `*_single`, and a word for an episode none of the lists
-// below holds.
+// `_single`, a suffix the catalogues keep for that copy. Not covered:
+// a message for a show of one video that is not named `*_single`, and
+// a word for an episode none of the lists below holds.
 //
 // Reads the namespace sources as data, like the other copy pins here,
 // and the locales from the project's own settings.

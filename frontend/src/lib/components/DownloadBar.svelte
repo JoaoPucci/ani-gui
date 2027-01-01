@@ -38,7 +38,7 @@
 		// pre-existing miss; this surface ships its translations).
 		const msg =
 			count === 1
-				? m.download_bar_cancel_confirm_single({ title: active[0].title })
+				? m.download_bar_cancel_confirm_one({ title: active[0].title })
 				: m.download_bar_cancel_confirm_multi({ count });
 		const ok = typeof window !== 'undefined' ? window.confirm(msg) : true;
 		if (!ok) return;

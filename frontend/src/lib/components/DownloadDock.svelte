@@ -144,7 +144,7 @@
 		// affordances accumulate.
 		const ok =
 			typeof window !== 'undefined'
-				? window.confirm(m.download_bar_cancel_confirm_single({ title: item.title }))
+				? window.confirm(m.download_bar_cancel_confirm_one({ title: item.title }))
 				: true;
 		if (ok) downloadStore.cancel(item.id);
 	}

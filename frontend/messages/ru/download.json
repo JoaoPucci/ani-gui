@@ -129,7 +129,7 @@
 	],
 	"bar_cancel_all_aria_label": "Отменить все загрузки",
 	"bar_cancel_all_title": "Отменить все загрузки",
-	"bar_cancel_confirm_single": "Отменить загрузку «{title}»?",
+	"bar_cancel_confirm_one": "Отменить загрузку «{title}»?",
 	"bar_cancel_confirm_multi": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],

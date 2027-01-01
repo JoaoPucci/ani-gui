@@ -122,7 +122,7 @@
 	],
 	"bar_cancel_all_aria_label": "Cancelar todos os downloads",
 	"bar_cancel_all_title": "Cancelar todos os downloads",
-	"bar_cancel_confirm_single": "Cancelar o download de \"{title}\"?",
+	"bar_cancel_confirm_one": "Cancelar o download de \"{title}\"?",
 	"bar_cancel_confirm_multi": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
