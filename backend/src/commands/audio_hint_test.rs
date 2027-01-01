@@ -43,6 +43,7 @@ async fn a_dub_is_told_the_dubs_language() {
         Some(AudioHint {
             language: "en".into(),
             others: vec!["ja".into()],
+            covers_all: true,
         })
     );
     assert_eq!(

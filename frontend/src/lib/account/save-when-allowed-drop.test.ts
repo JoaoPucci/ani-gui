@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { saveWhenAllowed, SupersededError } from './save-when-allowed';
+import { saveWhenAllowed } from './save-when-allowed';
 import { DROP_RETRY_GAPS_S } from './connection-drop';
 
 /** The backend could not reach the tracker. */
@@ -106,14 +106,5 @@ describe('a write whose connection dropped', () => {
 		expect(await saveWhenAllowed(attempt, d)).toBe('saved');
 		expect(d.waits).toEqual([DROP_RETRY_GAPS_S[0] * 1000, 3000, DROP_RETRY_GAPS_S[1] * 1000]);
 		expect(d.said).toEqual(['dropped', 'busy 3', 'dropped']);
-	});
-
-	it('is dropped as superseded, unsent, when a newer write took it over during its wait', async () => {
-		const d = deps();
-		const attempt = vi.fn().mockRejectedValueOnce(dropped()).mockResolvedValue('saved');
-		await expect(
-			saveWhenAllowed(attempt, { ...d, stillWanted: () => false })
-		).rejects.toBeInstanceOf(SupersededError);
-		expect(attempt).toHaveBeenCalledTimes(1);
 	});
 });

@@ -27,6 +27,7 @@ fn source() -> StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     }
 }
 
@@ -172,8 +173,7 @@ async fn a_show_folder_too_deep_for_a_working_folder_still_gets_the_download() {
         std::time::Duration::from_secs(10),
         &mut |_l: &str| {},
         &crate::commands::download_pacing::Pacing::never(),
-        None,
-        &[],
+        &crate::commands::download_audio::ToolSelection::default(),
         Some(&root),
     )
     .await

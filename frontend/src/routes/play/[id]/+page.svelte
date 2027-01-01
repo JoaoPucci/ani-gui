@@ -111,6 +111,7 @@
 	import { rememberPickMoved } from '$lib/play/caption-repick';
 	import { expectCaptions, noteCaptionChange, showingCaption } from '$lib/play/caption-watch';
 	import { accentFor } from '$lib/design/accent';
+	import { thisEpisodeAudio } from '$lib/download/audio-label';
 	import { buildDownloadArgs, withPageChoice } from '$lib/download/build-args';
 	import { CheckWait } from '$lib/download/check-wait.svelte';
 	import {
@@ -6605,7 +6606,7 @@
 	defaultDir={downloadDefaultDir}
 	availableEpisodes={downloadLast}
 	thisRange={downloadPlaying.range}
-	thisAudio={downloadPlaying.subbed ? 'sub' : audio}
+	thisAudio={thisEpisodeAudio(downloadPlaying.subbed, audio)}
 	captionIn={(mode) => storedCaption(id, mode)}
 	countPending={downloadCheck.out}
 	countAwaited={downloadCountAwaited}

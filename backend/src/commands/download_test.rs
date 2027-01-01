@@ -26,8 +26,11 @@ fn dir_with_a_findable_tool() -> tempfile::TempDir {
 }
 
 #[cfg(unix)]
-/// Shell that writes `body` to whatever path the tool is handed after
-/// `-o`, which is where a real downloader puts its output.
+/// Shell that writes `body` to the path the tool is handed after `-o`,
+/// read as yt-dlp reads its output template, every `%%` a single `%`:
+/// where a real downloader puts its output. Every stub here that writes
+/// to `-o` reads it the same way, so a `%` the app doubles in the path
+/// lands where yt-dlp would write it.
 ///
 /// Stubs used to hardcode the target name, which was the same thing
 /// while the tools wrote there directly. It is not any more: a
@@ -36,7 +39,7 @@ fn dir_with_a_findable_tool() -> tempfile::TempDir {
 /// standing in for something no tool does.
 fn writes_its_output(body: &str) -> String {
     format!(
-        "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then          printf '{body}' > \"$a\"; fi; prev=\"$a\"; done"
+        "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g');          printf '{body}' > \"$a\"; fi; prev=\"$a\"; done"
     )
 }
 
@@ -119,6 +122,7 @@ async fn tool_spawn_prefers_ytdlp_and_passes_v5_arguments() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -161,6 +165,7 @@ async fn tool_spawn_maps_quality_onto_ytdlps_resolution_sort() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "X",
@@ -182,6 +187,7 @@ async fn tool_spawn_maps_quality_onto_ytdlps_resolution_sort() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "X",
@@ -215,6 +221,7 @@ async fn tool_spawn_falls_back_to_ffmpeg_when_ytdlp_fails() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -242,6 +249,7 @@ async fn tool_spawn_with_no_tools_is_a_config_error() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "X",
@@ -448,6 +456,7 @@ async fn a_downloaded_episode_of_a_dotted_title_and_its_subtitles_are_visible() 
                         default: true,
                         url: format!("{}/subs/en.vtt", subs.uri()),
                     }],
+                    separate_audio: false,
                 },
             ),
     );
@@ -783,6 +792,7 @@ async fn the_ffmpeg_fallback_shares_the_transfer_deadline() {
                     master_url: "https://cdn.example/x/master.m3u8".into(),
                     referer: None,
                     subtitles: Vec::new(),
+                    separate_audio: false,
                 },
                 dest.path(),
                 "Show Episode 1",
@@ -856,6 +866,7 @@ async fn a_permanently_busy_executable_gives_up_at_the_deadline() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             dest.path(),
             "Show Episode 1",
@@ -919,6 +930,7 @@ async fn a_busy_executable_is_retried_rather_than_failed() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 1",
@@ -962,6 +974,7 @@ async fn the_download_tool_runs_in_a_normalized_environment() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 1",
@@ -1088,6 +1101,7 @@ async fn cancelling_a_download_kills_the_tools_descendants() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             &dest_dir,
             "Show Episode 1",
@@ -1325,7 +1339,7 @@ async fn the_ffmpeg_retry_never_meets_what_ytdlp_left() {
         &format!(
             // A real MP4 header, not MPEG-TS: the shape that used to
             // survive the discard and block the retry.
-            "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then \
+            "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); \
              printf '%s\\n' \"$a\" >> {seen}; printf '\\000\\000\\000\\040ftypmp42' > \"$a\"; fi; prev=\"$a\"; done\n\
              echo 'WARNING: out: Possible MPEG-TS in MP4 container or malformed AAC timestamps. Install ffmpeg to fix this automatically' >&2\n\
              exit 0",
@@ -1412,6 +1426,7 @@ async fn ffmpeg_also_writes_somewhere_other_than_the_target() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Ffmpeg Show Episode 1",
@@ -1519,6 +1534,7 @@ async fn two_downloads_of_one_target_do_not_overlap() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let one = spawn_download_tool(
         &one_source,
@@ -1533,6 +1549,7 @@ async fn two_downloads_of_one_target_do_not_overlap() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let two = spawn_download_tool(
         &two_source,
@@ -1598,6 +1615,7 @@ async fn waiting_for_a_same_process_download_is_charged_to_the_deadline() {
                     master_url: "https://cdn.example/x/master.m3u8".into(),
                     referer: None,
                     subtitles: Vec::new(),
+                    separate_audio: false,
                 },
                 &dir,
                 "Queued Show Episode 1",
@@ -1637,6 +1655,7 @@ async fn waiting_for_a_same_process_download_is_charged_to_the_deadline() {
                     master_url: "https://cdn.example/x/master.m3u8".into(),
                     referer: None,
                     subtitles: Vec::new(),
+                    separate_audio: false,
                 },
                 &dir,
                 "Queued Show Episode 1",
@@ -1719,6 +1738,7 @@ async fn waiting_for_another_instance_is_bounded_by_the_transfer_deadline() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             dest.path(),
             "Contended Show Episode 1",
@@ -1798,6 +1818,7 @@ async fn an_episode_already_in_the_folder_is_not_downloaded_again() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Owned Show Episode 1",
@@ -1848,6 +1869,7 @@ async fn a_publish_that_fails_still_takes_the_scratch_with_it() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         &stem,
@@ -2103,6 +2125,7 @@ async fn a_claim_that_arrives_mid_transfer_is_reported_like_one_found_before_it(
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Ambushed Show Episode 1",
@@ -2147,6 +2170,7 @@ async fn a_live_claim_at_publication_time_is_reported_as_pending() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Contested Show Episode 1",
@@ -2183,6 +2207,7 @@ async fn the_already_here_report_is_a_stable_key_not_display_copy() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Owned Show Episode 1",
@@ -2220,6 +2245,7 @@ async fn a_refusal_names_the_file_after_a_stable_key() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Stalled Show Episode 1",
@@ -2253,7 +2279,7 @@ async fn a_successful_download_leaves_only_the_episode() {
         concat!(
             "prev=\"\"\n",
             "for a in \"$@\"; do\n",
-            "  if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; : > \"$a.probe\"; fi\n",
+            "  if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; : > \"$a.probe\"; fi\n",
             "  prev=\"$a\"\n",
             "done\n",
             "exit 0"
@@ -2265,6 +2291,7 @@ async fn a_successful_download_leaves_only_the_episode() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Swept Show Episode 1",
@@ -2323,6 +2350,7 @@ async fn a_download_publishes_even_when_the_lock_cannot_be_taken() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Unlockable Show Episode 1",
@@ -2362,7 +2390,7 @@ async fn cancelling_takes_the_tools_own_temporaries_with_it() {
         bin.path(),
         "yt-dlp",
         "prev=\"\"\nfor a in \"$@\"; do \
-         if [ \"$prev\" = \"-o\" ]; then \
+         if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); \
          printf 'half an episode' > \"$a.part\"; \
          printf 'resume state' > \"$a.ytdl\"; \
          printf 'a fragment' > \"$a.part-Frag7\"; \
@@ -2377,6 +2405,7 @@ async fn cancelling_takes_the_tools_own_temporaries_with_it() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             &dir,
             "Interrupted Show Episode 1",
@@ -2497,6 +2526,7 @@ async fn cancelling_a_download_takes_its_scratch_file_with_it() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             &dir,
             "Cancelled Show Episode 1",
@@ -2541,7 +2571,7 @@ async fn the_tool_writes_somewhere_other_than_the_target() {
         "yt-dlp",
         &format!(
             "printf '%s\n' \"$@\" > {argv}\nprev=\"\"\nfor a in \"$@\"; do \
-             if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
+             if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
             argv = crate::stub_file::sh_quote(&argv)
         ),
     );
@@ -2551,6 +2581,7 @@ async fn the_tool_writes_somewhere_other_than_the_target() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Scratch Show Episode 1",
@@ -2594,6 +2625,7 @@ fn yt_dlp_runs_in_the_scratch_folder_by_an_absolute_path_with_no_update_check() 
         None,
         "https://cdn.example/x/master.m3u8",
         &scratch,
+        "",
         None,
         1,
         None,
@@ -2640,7 +2672,7 @@ async fn a_file_that_appears_mid_transfer_is_not_replaced() {
         "yt-dlp",
         &format!(
             "printf 'winner' > {target}\nprev=\"\"\nfor a in \"$@\"; do \
-             if [ \"$prev\" = \"-o\" ]; then printf 'loser' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
+             if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'loser' > \"$a\"; fi; prev=\"$a\"; done\nexit 0",
             target = crate::stub_file::sh_quote(&target)
         ),
     );
@@ -2650,6 +2682,7 @@ async fn a_file_that_appears_mid_transfer_is_not_replaced() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Contested Show Episode 1",
@@ -2770,6 +2803,7 @@ async fn an_abandoned_claim_is_reported_and_never_taken() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Abandoned Show Episode 1",
@@ -2862,6 +2896,7 @@ async fn a_claim_that_never_resolves_is_not_a_finished_download() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Contended Show Episode 1",
@@ -2912,6 +2947,7 @@ async fn a_dangling_symlink_at_the_target_is_an_obstruction() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Linked Show Episode 1",
@@ -2967,6 +3003,7 @@ async fn a_directory_at_the_target_refuses_before_the_transfer() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Blocked Show Episode 1",
@@ -3004,6 +3041,7 @@ async fn a_tool_that_writes_an_empty_file_installs_nothing() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Empty Show Episode 1",
@@ -3046,6 +3084,7 @@ async fn a_file_that_predates_the_download_is_kept() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Redownloaded Show Episode 1",
@@ -4714,6 +4753,7 @@ async fn an_unpaced_download_is_charged_to_the_hosts_budget() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             dest.path(),
             "Show Episode 1",
@@ -4778,6 +4818,7 @@ async fn a_running_download_holds_the_budget_to_what_its_tool_leaves() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         };
         let transfer = spawn_download_tool_paced(
             &source,
@@ -4855,6 +4896,7 @@ async fn a_download_started_while_playback_is_live_runs_paced() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 3",
@@ -4905,6 +4947,7 @@ async fn a_running_download_yields_when_playback_starts_and_resumes_paced() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut on_line = |l: &str| lines.push(l.to_string());
@@ -5065,6 +5108,7 @@ async fn a_respawn_at_the_other_pace_waits_for_the_old_tree_to_exit() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut on_line = |_l: &str| {};
@@ -5138,6 +5182,7 @@ async fn the_ffmpeg_retry_waits_for_the_condemned_ytdlp_to_exit() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 6",
@@ -5170,7 +5215,7 @@ async fn a_cancelled_download_leaves_nothing_its_dying_tool_wrote() {
         bin.path(),
         "yt-dlp",
         &format!(
-            "out=\"\"\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then out=\"$a\"; fi; prev=\"$a\"; done\n\
+            "out=\"\"\nprev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); out=\"$a\"; fi; prev=\"$a\"; done\n\
              touch {started}\n\
              ( while :; do printf x >> \"$out.part\"; sleep 0.02; done ) &\nwait",
             started = crate::stub_file::sh_quote(&started)
@@ -5184,6 +5229,7 @@ async fn a_cancelled_download_leaves_nothing_its_dying_tool_wrote() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             &dest_dir,
             "Show Episode 7",
@@ -5245,6 +5291,7 @@ async fn a_tree_that_outlives_its_teardown_gets_no_retry_beside_it() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 8",
@@ -5349,6 +5396,7 @@ async fn a_download_cut_at_its_deadline(
                     master_url: "https://cdn.example/x/master.m3u8".into(),
                     referer: None,
                     subtitles: Vec::new(),
+                    separate_audio: false,
                 },
                 dest.path(),
                 "Show Episode 9",
@@ -5499,6 +5547,7 @@ async fn a_failed_tools_helpers_are_gone_before_the_retry_starts() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 9",
@@ -5523,15 +5572,17 @@ async fn a_failed_tools_helpers_are_gone_before_the_retry_starts() {
 /// destination each spawn's output path sits in.
 #[cfg(unix)]
 fn spawn_into<'a>(lines: &'a [String], dest: &std::path::Path) -> Option<&'a String> {
-    // A yt-dlp given its whole output path names `dest` in its -o; one
-    // run in the folder it writes to names it in the folder the stub
-    // logs, which the shell reads with every link resolved.
+    // A yt-dlp given its whole output path names `dest` in its -o, read
+    // as yt-dlp reads it: every `%%` a single `%`. One run in the folder
+    // it writes to names it in the folder the stub logs, which the shell
+    // reads with every link resolved.
     let named = format!("-o {}/", dest.display());
     let real = dest.canonicalize().unwrap_or_else(|_| dest.to_path_buf());
     let ran_in = format!("@ {}/", real.display());
-    lines
-        .iter()
-        .find(|l| !l.starts_with("done") && (l.contains(&named) || l.contains(&ran_in)))
+    lines.iter().find(|l| {
+        let l = l.replace("%%", "%");
+        !l.starts_with("done") && (l.contains(&named) || l.contains(&ran_in))
+    })
 }
 
 #[cfg(unix)]
@@ -5563,6 +5614,7 @@ async fn paced_downloads_take_the_lane_one_at_a_time() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines_a = Vec::new();
@@ -5653,6 +5705,7 @@ async fn a_download_waiting_for_the_lane_runs_free_once_playback_stops() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines_a = Vec::new();
@@ -5756,6 +5809,7 @@ async fn ffmpeg_fallbacks_take_the_paced_lane_one_at_a_time() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines_a = Vec::new();
@@ -5846,6 +5900,7 @@ async fn an_ffmpeg_fallback_started_while_idle_holds_the_lane_when_playback_star
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines_a = Vec::new();
@@ -5940,6 +5995,7 @@ async fn ffmpeg_fallbacks_run_one_at_a_time_even_with_nothing_playing() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines_a = Vec::new();
@@ -6016,6 +6072,7 @@ async fn a_paced_download_also_limits_its_byte_rate() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     for (live, stem) in [(true, "Show Episode 16"), (false, "Show Episode 17")] {
@@ -6084,6 +6141,7 @@ async fn a_download_waiting_for_the_lane_during_playback_outlives_its_ceiling() 
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines_a = Vec::new();
@@ -6153,6 +6211,7 @@ async fn an_ffmpeg_fallback_waiting_for_the_lane_fails_at_its_deadline() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines_a = Vec::new();
@@ -6222,6 +6281,7 @@ async fn a_paced_run_outlives_the_transfers_ceiling() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut lines = Vec::new();
@@ -6273,6 +6333,7 @@ async fn a_paced_download_runs_free_again_once_playback_stops() {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let path_env = bin.path().display().to_string();
     let mut on_line = |l: &str| lines.push(l.to_string());
@@ -6473,6 +6534,7 @@ async fn an_ffmpeg_fallback_started_while_playback_is_live_reads_at_the_streams_
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -6513,6 +6575,7 @@ async fn an_ffmpeg_fallback_started_while_nothing_plays_reads_at_full_speed() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -6557,6 +6620,7 @@ async fn an_ffmpeg_fallback_started_while_playback_is_live_outlives_the_transfer
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -6689,6 +6753,7 @@ async fn an_ffmpeg_that_rejects_the_extension_option_gets_the_command_without_it
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -6738,6 +6803,7 @@ async fn an_ffmpeg_that_rejects_the_option_and_outlives_its_teardown_is_not_run_
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 3",
@@ -6775,6 +6841,7 @@ async fn an_ffmpeg_that_takes_the_extension_option_runs_once() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -6811,6 +6878,7 @@ async fn an_ffmpeg_that_fails_otherwise_is_not_run_again() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -6901,6 +6969,7 @@ async fn a_paced_download_with_a_relay_fetches_through_it() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: Some("https://embed.example/".into()),
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -6970,6 +7039,7 @@ async fn a_download_with_nothing_playing_does_not_use_the_relay() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -7020,6 +7090,7 @@ async fn an_ffmpeg_fallback_while_playback_is_live_reads_through_the_relay() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: Some("https://embed.example/".into()),
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -7151,6 +7222,7 @@ async fn a_relayed_run_connects_to_the_relay_directly() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -7184,6 +7256,7 @@ async fn a_relayed_run_connects_to_the_relay_directly() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 3",
@@ -7235,6 +7308,7 @@ async fn a_fallback_after_a_relayed_run_failed_reads_from_the_host() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: Some("https://embed.example/".into()),
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -7302,6 +7376,7 @@ async fn a_relayed_runs_tools_never_proxy_the_relays_address() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -7330,6 +7405,7 @@ async fn a_relayed_runs_tools_never_proxy_the_relays_address() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 3",
@@ -7388,6 +7464,7 @@ async fn a_repackage_after_a_relayed_run_still_reads_through_the_relay() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -7682,6 +7759,7 @@ async fn a_yt_dlp_run_reports_its_speed_to_the_dock() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 1",
@@ -7733,6 +7811,7 @@ async fn a_run_shorter_than_a_report_still_reports_a_speed() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 1",
@@ -7778,6 +7857,7 @@ async fn a_yt_dlp_run_loads_no_user_configuration() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 1",
@@ -7819,6 +7899,7 @@ async fn an_ffmpeg_run_reports_its_speed_to_the_dock() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 1",
@@ -7872,6 +7953,7 @@ async fn a_run_that_measured_reports_zero_when_it_ends() {
                 master_url: "https://cdn.example/x/master.m3u8".into(),
                 referer: None,
                 subtitles: Vec::new(),
+                separate_audio: false,
             },
             dest.path(),
             "Show Episode 1",
@@ -7916,6 +7998,7 @@ async fn yt_dlp_is_told_the_episode_is_not_live() {
             master_url: "https://cdn.example/x/master.m3u8".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 1",
@@ -8807,6 +8890,7 @@ async fn a_stream_that_is_not_an_http_url_is_refused_before_any_tool_runs() {
             master_url: "--exec=touch /tmp/x".into(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
         },
         dest.path(),
         "Show Episode 2",
@@ -8848,6 +8932,7 @@ fn show_with_two_episodes(slug: &str, title: &str, subs: &str) -> std::sync::Arc
                         default: true,
                         url: subs.to_string(),
                     }],
+                    separate_audio: false,
                 },
             ),
     )

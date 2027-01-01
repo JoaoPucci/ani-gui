@@ -36,6 +36,8 @@ const { getEntry, setEntry, removeEntry, invalidateWatchLater, byProvider, track
 			{ kind: string; account?: { access_token: string; user_id?: string } }
 		>
 	}));
+// Who waits on the store's next account change (`nextChange`).
+const changeWaiters = vi.hoisted(() => [] as (() => void)[]);
 vi.mock('./entry-api', () => ({ getEntry, setEntry, removeEntry }));
 vi.mock('./api', () => ({
 	refreshTokens: vi.fn<typeof AccountApi.refreshTokens>(),
@@ -53,6 +55,13 @@ vi.mock('./store.svelte', () => ({
 		},
 		accountGeneration: { anilist: 0, mal: 0, inhouse: 0 } as Record<string, number>,
 		accountChanging: { anilist: false, mal: false, inhouse: false } as Record<string, boolean>,
+		// The account a change under way began from, as `beginAccountChange`
+		// records it; set by the cases that start one.
+		changeOrigin: { anilist: null, mal: null, inhouse: null } as Record<
+			string,
+			{ access_token: string; user_id: string } | null
+		>,
+		nextChange: () => new Promise<void>((resolve) => changeWaiters.push(resolve)),
 		setConnected: vi.fn()
 	}
 }));
@@ -109,8 +118,8 @@ describe('syncSetEntry', () => {
 	it('fans the edit to every connected tracker and invalidates Watch Later', async () => {
 		// Adding (no row on either tracker) → status is written to each.
 		getEntry.mockResolvedValue(null);
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m', user_id: 'u-m' } };
 		const out = await syncSetEntry('kitsu-12', {
 			status: 'watching',
 			statusChanged: false,
@@ -133,7 +142,7 @@ describe('syncSetEntry', () => {
 	});
 
 	it('says a save a tracker did not take, with the bearer it was sent with', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		const error = new Error('offline');
 		setEntry.mockRejectedValue(error);
 		await syncSetEntry('kitsu-12', { status: 'watching', statusChanged: false, progress: 4 });
@@ -143,7 +152,7 @@ describe('syncSetEntry', () => {
 
 describe('syncRemoveEntry', () => {
 	it('says a removal a tracker did not take, with the bearer it was sent with', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		const error = new Error('offline');
 		removeEntry.mockRejectedValue(error);
 		await syncRemoveEntry('kitsu-12');
@@ -151,7 +160,7 @@ describe('syncRemoveEntry', () => {
 	});
 
 	it('removes from every connected tracker and invalidates Watch Later', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		const out = await syncRemoveEntry('kitsu-12');
 		expect(out).toEqual({ removed: 1, failed: 0 });
 		expect(removeEntry).toHaveBeenCalledWith('anilist', 'tok-a', 'kitsu-12');
@@ -161,7 +170,7 @@ describe('syncRemoveEntry', () => {
 
 describe('a save the tracker holds back', () => {
 	it('waits it out with a notice, re-reads, and lands', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(0));
 		const { out, pushed } = await noticesDuring(() =>
 			syncSetEntry('kitsu-12', { status: 'dropped', statusChanged: true, progress: 3 })
@@ -176,7 +185,7 @@ describe('a save the tracker holds back', () => {
 	});
 
 	it('waits out a removal the same way', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		removeEntry.mockRejectedValueOnce(refused(0));
 		const { out, pushed } = await noticesDuring(() => syncRemoveEntry('kitsu-12'));
 		expect(out).toEqual({ removed: 1, failed: 0 });
@@ -188,7 +197,7 @@ describe('a save the tracker holds back', () => {
 
 describe('a save the tracker keeps refusing', () => {
 	it('fails rate-limited once every attempt was refused', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValue(refused(0));
 		const out = await syncSetEntry('kitsu-12', {
 			status: 'dropped',
@@ -200,7 +209,7 @@ describe('a save the tracker keeps refusing', () => {
 	});
 
 	it('fails without another attempt on a failure that is not a rate limit', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(0)).mockRejectedValueOnce(new Error('offline'));
 		const out = await syncSetEntry('kitsu-12', {
 			status: 'dropped',
@@ -219,7 +228,7 @@ describe('a held save a newer write replaces', () => {
 
 	it('is neither written nor failed, and says it was superseded', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
 		const held = syncSetEntry('kitsu-12', { status: 'dropped', statusChanged: true, progress: 5 });
 		await vi.advanceTimersByTimeAsync(0);
@@ -237,7 +246,7 @@ describe('a held save a newer write covers in part', () => {
 
 	it('re-sends only the status when a progress-only write landed during the wait', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
 		const held = syncSetEntry('kitsu-30', { status: 'paused', statusChanged: true, progress: 5 });
 		await vi.advanceTimersByTimeAsync(0);
@@ -253,7 +262,7 @@ describe('a held save a newer write covers in part', () => {
 
 	it('re-sends only the status when a later save left the status alone', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
 		const held = syncSetEntry('kitsu-31', { status: 'dropped', statusChanged: true, progress: 5 });
 		await vi.advanceTimersByTimeAsync(0);
@@ -268,7 +277,7 @@ describe('a held save a newer write covers in part', () => {
 
 	it('is not sent when a newer write starts between its re-read and its write', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
 		let reads = 0;
 		getEntry.mockImplementation(async () => {
@@ -294,7 +303,7 @@ describe('a held removal a newer write covers in part', () => {
 
 	it('is superseded rather than sent, since it cannot go in part', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		removeEntry.mockRejectedValueOnce(refused(1));
 		const held = syncRemoveEntry('kitsu-40');
 		await vi.advanceTimersByTimeAsync(0);
@@ -312,7 +321,7 @@ describe('a held completion a newer write covers the episode of', () => {
 
 	it('is dropped whole rather than re-sent without its episode', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
 		const held = syncSetEntry('kitsu-70', {
 			status: 'completed',
@@ -353,16 +362,23 @@ describe('a held write whose tracker account changes during the wait', () => {
 		expect(toastStore.items.filter((t) => t.kind === 'info')).toEqual([]);
 	});
 
-	it('is not sent while the account is being changed', async () => {
+	it('is not sent while the account is being changed, and is once the change ends on the same user', async () => {
 		vi.useFakeTimers();
 		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
 		const held = syncSetEntry('kitsu-41', save);
+		let outcome: unknown = undefined;
+		void held.then((o) => (outcome = o));
 		await vi.advanceTimersByTimeAsync(0);
 		accountStore.accountChanging.anilist = true;
-		await vi.advanceTimersByTimeAsync(1000);
-		expect(await held).toEqual({ written: 0, failed: 0, superseded: true });
-		expect(setEntry).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1000 + 30_000);
+		expect(setEntry, 'nothing is sent while the change is under way').toHaveBeenCalledTimes(1);
+		expect(outcome, 'the save waits for the change').toBeUndefined();
+		accountStore.accountChanging.anilist = false;
+		for (const wake of changeWaiters.splice(0)) wake();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await held).toEqual({ written: 1, failed: 0 });
+		expect(setEntry).toHaveBeenCalledTimes(2);
 	});
 
 	it('is not written when the account changes while its re-sent read is out', async () => {
@@ -409,24 +425,44 @@ describe('a held write whose tracker account changes during the wait', () => {
 	});
 });
 
+/** The mocked store's record of the account a change began from. */
+const origin = (accountStore as unknown as { changeOrigin: Record<string, unknown> }).changeOrigin;
+
+/** A disconnect of AniList begins, from the account `byProvider` holds. */
+function beginDisconnect() {
+	accountStore.accountChanging.anilist = true;
+	const account = byProvider.anilist?.account;
+	origin.anilist = account
+		? { access_token: account.access_token, user_id: account.user_id ?? '' }
+		: null;
+}
+
+/** The change of AniList resolves: `beginDisconnect` undone. */
+function changeResolved() {
+	accountStore.accountChanging.anilist = false;
+	origin.anilist = null;
+	for (const wake of changeWaiters.splice(0)) wake();
+}
+
 describe('a held write and the account around it, further', () => {
 	afterEach(() => {
 		vi.useRealTimers();
-		accountStore.accountChanging.anilist = false;
+		changeResolved();
 	});
 
 	const save = { status: 'dropped' as const, statusChanged: true, progress: 5 };
 
-	it('is not sent at all when it starts while the account is being changed', async () => {
+	it('is not sent when it starts while a disconnect is under way that then completes', async () => {
 		// The save fires while a disconnect is under way: the tracker is
-		// still listed, but the account it would be sent for is going.
+		// still listed, and the save waits for the disconnect, which takes
+		// the account it was made for.
 		vi.useFakeTimers();
 		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
-		accountStore.accountChanging.anilist = true;
+		beginDisconnect();
 		const held = syncSetEntry('kitsu-60', save);
 		await vi.advanceTimersByTimeAsync(0);
 		byProvider.anilist = { kind: 'disconnected' };
-		accountStore.accountChanging.anilist = false;
+		changeResolved();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(await held).toEqual({ written: 0, failed: 0, superseded: true });
 		expect(getEntry).not.toHaveBeenCalled();
@@ -486,17 +522,17 @@ describe('a write whose account goes before it starts', () => {
 	});
 });
 
-describe('a write dropped mid-change still counts as the newer write', () => {
+describe('a write made mid-change is the newer write', () => {
 	afterEach(() => {
 		vi.useRealTimers();
-		accountStore.accountChanging.anilist = false;
+		changeResolved();
 	});
 
-	it('keeps an older held write from re-sending what the dropped one set', async () => {
+	it('is the one sent once the change ends on the same user, and the older held write is not', async () => {
 		// An older save waits; the user saves again while a disconnect is
-		// under way, and that save is dropped. The disconnect then fails and
-		// the account stays: the older save must not put back what the
-		// user changed since.
+		// under way, and that save waits for the disconnect. The disconnect
+		// then fails and the account stays: the newer save goes, and the
+		// older one must not put back what the user changed since.
 		vi.useFakeTimers();
 		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValueOnce(refused(1));
@@ -506,16 +542,23 @@ describe('a write dropped mid-change still counts as the newer write', () => {
 			progress: 5
 		});
 		await vi.advanceTimersByTimeAsync(0);
-		accountStore.accountChanging.anilist = true;
-		await syncSetEntry('kitsu-80', {
+		beginDisconnect();
+		const newer = syncSetEntry('kitsu-80', {
 			status: 'watching' as const,
 			statusChanged: true,
 			progress: 6
 		});
-		accountStore.accountChanging.anilist = false;
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(
+			setEntry,
+			'nothing more is sent while the disconnect is under way'
+		).toHaveBeenCalledTimes(1);
+		changeResolved();
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(await older).toEqual({ written: 0, failed: 0, superseded: true });
-		expect(setEntry).toHaveBeenCalledTimes(1);
+		expect(await newer).toMatchObject({ written: 1, failed: 0 });
+		expect(setEntry).toHaveBeenCalledTimes(2);
+		expect(setEntry.mock.calls[1][2]).toMatchObject({ kitsu_id: 'kitsu-80', progress: 6 });
 	});
 });
 
@@ -533,8 +576,8 @@ describe('the views a settled editor write tells', () => {
 
 	it('are told once a save settles, with every tracker it reached', async () => {
 		getEntry.mockResolvedValue(null);
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m', user_id: 'u-m' } };
 		setEntry.mockImplementation(async (provider) => {
 			if (provider === 'mal') throw new Error('offline');
 			return written(0);
@@ -548,7 +591,7 @@ describe('the views a settled editor write tells', () => {
 	});
 
 	it('are told once a removal settles', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		const heard = await announcedDuring(() => syncRemoveEntry('kitsu-12'));
 		expect(heard).toEqual([
 			{ kitsuId: 'kitsu-12', providers: ['anilist'], landed: ['anilist'], source: 'editor' }
@@ -557,7 +600,7 @@ describe('the views a settled editor write tells', () => {
 
 	it('are told nothing for a save every tracker dropped unsent', async () => {
 		getEntry.mockResolvedValue(null);
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		setEntry.mockRejectedValue(new SupersededError());
 		const heard = await announcedDuring(() =>
 			syncSetEntry('kitsu-12', { status: 'planning', statusChanged: true, progress: 0 })

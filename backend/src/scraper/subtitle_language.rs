@@ -371,3 +371,7 @@ pub fn track_tag(file: &str, label: &str) -> Option<String> {
 #[path = "subtitle_language_listed.rs"]
 mod listed;
 pub use listed::listed_tag;
+
+#[path = "subtitle_language_mp4.rs"]
+mod mp4;
+pub(crate) use mp4::iso639_2;

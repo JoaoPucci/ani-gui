@@ -146,6 +146,7 @@ impl Pages for Addresses {
                 referer: None,
                 subtitles: Vec::new(),
                 read_from: Default::default(),
+                separate_audio: false,
             })),
             Some(Says::PlaysIn(langs)) => Ok(Some(ResolvedStream {
                 url: master_of(url),
@@ -160,6 +161,7 @@ impl Pages for Addresses {
                     })
                     .collect(),
                 read_from: Default::default(),
+                separate_audio: false,
             })),
             Some(Says::Gone) => Ok(None),
             Some(Says::Hangs) => std::future::pending().await,
@@ -170,6 +172,7 @@ impl Pages for Addresses {
                     referer: None,
                     subtitles: Vec::new(),
                     read_from: Default::default(),
+                    separate_audio: false,
                 }))
             }
             Some(Says::FailsAfter(wait)) => {

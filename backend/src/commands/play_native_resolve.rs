@@ -46,6 +46,10 @@ pub struct NativeResolved {
     /// Sidecar subtitle tracks listed beside the stream — outside the
     /// playlist, so every consumer has to carry them itself.
     pub subtitles: Vec<SubtitleTrack>,
+    /// Whether the master names audio renditions with playlists of
+    /// their own, as the resolve's validating fetch read it: what a
+    /// download fetches the video and the audio apart by.
+    pub separate_audio: bool,
     /// Highest episode number the provider lists, for the
     /// availability cap stamp. Free — the picker already fetched the
     /// list.
@@ -387,6 +391,7 @@ where
                             // Already bounded by the episode step,
                             // which the range download shares.
                             subtitles: resolved.subtitles,
+                            separate_audio: resolved.separate_audio,
                             episode_cap,
                             numbering_offset: offset,
                             extra_tags,

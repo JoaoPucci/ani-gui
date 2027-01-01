@@ -340,8 +340,9 @@ async function main() {
 	);
 }
 
-// Only fetch when run as a program. `tests/arch/windows_deps.sh` imports
-// this module to read `DEPS`, and an import that downloaded several
+// Only fetch when run as a program. `tests/arch/windows_deps.sh` and
+// `.github/actions/bundled-ytdlp` import this module to read `DEPS`,
+// and an import that downloaded several
 // hundred megabytes would make the check unrunnable — the inventory has
 // to be readable without doing the work it describes.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

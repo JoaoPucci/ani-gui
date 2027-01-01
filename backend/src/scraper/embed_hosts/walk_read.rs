@@ -166,12 +166,14 @@ impl<F: Fetch> HostWalk<F> {
             master_url: payload.src,
             referer: embed_origin(served_by),
             subtitles: payload.subtitles,
+            separate_audio: false,
         };
-        let url = crate::scraper::hls::stream_url(self, &source, quality).await?;
+        let selected = crate::scraper::hls::stream_url(self, &source, quality).await?;
         Ok(ResolvedStream {
-            url,
+            url: selected.url,
             referer: source.referer,
             subtitles: source.subtitles,
+            separate_audio: selected.separate_audio,
             // The server is the walk's to name: one page read alone
             // ([`crate::scraper::direct`]) was named by no listing.
             read_from: ReadFrom {
