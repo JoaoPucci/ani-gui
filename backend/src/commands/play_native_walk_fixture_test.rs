@@ -179,6 +179,7 @@ impl Provider for Recorded {
             url: "http://127.0.0.1/recorded.m3u8".to_string(),
             referer: None,
             subtitles: Vec::new(),
+            separate_audio: false,
             read_from: crate::scraper::provider::ReadFrom::default(),
         })
     }

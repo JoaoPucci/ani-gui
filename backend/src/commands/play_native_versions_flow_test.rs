@@ -250,6 +250,7 @@ fn a_session_built_from_a_resolve_carries_its_versions() {
         unread_past: None,
         heard: None,
         read_from: Default::default(),
+        separate_audio: false,
     };
     let mut resp = crate::commands::session::CreateSessionResponse {
         session_id: "s".into(),

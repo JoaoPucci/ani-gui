@@ -15,6 +15,10 @@ export interface HeldWrite {
 	left: () => readonly WriteField[];
 	/** Told what the attempt sends, just before it goes. */
 	sending?: (body: SentFields) => void;
+	/** Asked after an await, before the attempt decides on `left`: throws,
+	 *  to start the attempt over once it has settled, while a sign-in or
+	 *  an account change is under way that may end on the write's user. */
+	restartIfChanging?: () => void;
 }
 
 /** What a write sends, as far as the fields it may set go. */

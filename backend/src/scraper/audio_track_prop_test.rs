@@ -66,6 +66,17 @@ fn rendition() -> impl Strategy<Value = AlternativeMedia> {
         )
 }
 
+/// A rendition as [`rendition`] draws it, or the same one with no
+/// playlist of its own, which rides in the variants.
+fn rendition_maybe_unaddressed() -> impl Strategy<Value = AlternativeMedia> {
+    (rendition(), any::<bool>()).prop_map(|(mut r, addressed)| {
+        if !addressed {
+            r.uri = None;
+        }
+        r
+    })
+}
+
 fn wanted() -> impl Strategy<Value = Wanted> {
     prop_oneof![Just(Wanted::Original), Just(Wanted::Dubbed)]
 }
@@ -213,6 +224,40 @@ proptest! {
                 .filter(|l| *l != "x y" && !l.eq_ignore_ascii_case(&h.language))
             {
                 prop_assert!(h.others.iter().any(|o| o == l), "{l} missing from {h:?}");
+            }
+        }
+    }
+
+    /// The hint covers every rendition exactly when each audio rendition
+    /// has a playlist of its own and a `LANGUAGE` shaped like a tag (in
+    /// this draw, anything but none and "x y"). When it does, each audio
+    /// rendition is in the hinted language or among the others, so a
+    /// tool that drops the others keeps one in the hinted language.
+    #[test]
+    fn the_hint_covers_all_exactly_when_every_audio_is_in_a_drops_reach(
+        alts in proptest::collection::vec(rendition_maybe_unaddressed(), 0..7),
+        wanted in wanted(),
+    ) {
+        let master = master_of(&alts);
+        let parsed = m3u8_rs::parse_master_playlist_res(&master).expect("parses").alternatives;
+        let Some(h) = hint(&master, wanted) else {
+            return Ok(());
+        };
+        let audio: Vec<&AlternativeMedia> = parsed
+            .iter()
+            .filter(|a| a.media_type == AlternativeMediaType::Audio)
+            .collect();
+        let reachable = audio.iter().all(|a| {
+            a.uri.is_some() && a.language.as_deref().is_some_and(|l| l != "x y")
+        });
+        prop_assert_eq!(h.covers_all, reachable, "{:?}", h);
+        if h.covers_all {
+            for a in &audio {
+                let l = a.language.as_deref().expect("a language");
+                prop_assert!(
+                    l.eq_ignore_ascii_case(&h.language) || h.others.iter().any(|o| o == l),
+                    "{l} out of reach of {h:?}"
+                );
             }
         }
     }

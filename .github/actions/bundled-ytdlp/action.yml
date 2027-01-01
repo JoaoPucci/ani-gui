@@ -1,0 +1,80 @@
+name: 'bundled yt-dlp'
+description: >
+  Put the yt-dlp the packages bundle on PATH, fetched from the pin the
+  platform's fetcher declares and checked against its sha256.
+# Why: the real-tool download tests
+# (backend/src/commands/download_audio_real_tools_test.rs) run yt-dlp
+# against a master served on loopback, and what yt-dlp makes of a
+# master is the thing under test, so it has to be the build users
+# download with. That is the one the Linux packages and the Windows
+# installer carry, pinned in `DEPS` in electron/scripts/fetch-linux-deps.mjs
+# and electron/scripts/fetch-windows-deps.mjs. The pin is read from
+# there, never copied here, so a bump of the packages' yt-dlp is a bump
+# of what the tests run.
+#
+# The download is checked against the entry's sha256 before anything
+# runs it, then run once to confirm it reports the pinned version, and
+# its folder goes first on PATH for the job's later steps. Before the
+# network is refused: the test steps run offline, and yt-dlp asks the
+# network for nothing until it is given a URL.
+#
+# Linux and Windows only: those are the packaged platforms (AGENTS.md
+# §15), and macOS has no pin. A call from any other runner fails rather
+# than leaving the tests to run with whatever yt-dlp the runner has.
+runs:
+  using: composite
+  steps:
+    - name: Install the bundled yt-dlp (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        set -euo pipefail
+        read='const { DEPS } = await import(`./electron/scripts/fetch-linux-deps.mjs`); const d = DEPS.find((e) => e.dep === `yt-dlp`); if (!d || !d.url || !/^[0-9a-f]{64}$/.test(d.sha256 || ``) || !d.version || !d.binary) throw new Error(`DEPS has no yt-dlp entry with a url, a sha256, a version and a binary`); console.log([d.url, d.sha256, d.version, d.binary].join(`\n`));'
+        pin=$(node --input-type=module -e "$read") || {
+          echo "could not read the yt-dlp pin from DEPS" >&2
+          exit 1
+        }
+        { read -r url; read -r sha256; read -r version; read -r binary; } <<<"$pin"
+        dir="$RUNNER_TEMP/bundled-ytdlp"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 --retry-delay 10 -o "$dir/$binary" "$url"
+        got=$(sha256sum "$dir/$binary" | cut -d' ' -f1)
+        if [ "$got" != "$sha256" ]; then
+          echo "sha256 mismatch for $url: expected $sha256, got $got" >&2
+          exit 1
+        fi
+        chmod +x "$dir/$binary"
+        reported=$("$dir/$binary" --version)
+        if [ "$reported" != "$version" ]; then
+          echo "$dir/$binary reports $reported, the pin says $version" >&2
+          exit 1
+        fi
+        printf '%s\n' "$dir" >>"$GITHUB_PATH"
+    - name: Install the bundled yt-dlp (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      working-directory: ${{ github.workspace }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $read = 'const { DEPS } = await import(`./electron/scripts/fetch-windows-deps.mjs`); const d = DEPS.find((e) => e.dep === `yt-dlp`); if (!d || !d.url || !/^[0-9a-f]{64}$/.test(d.sha256 || ``) || !d.version || !d.binary) throw new Error(`DEPS has no yt-dlp entry with a url, a sha256, a version and a binary`); console.log(JSON.stringify(d));'
+        $json = node --input-type=module -e $read
+        if ($LASTEXITCODE -ne 0) { throw "could not read the yt-dlp pin from DEPS" }
+        $dep = $json | ConvertFrom-Json
+        $dir = Join-Path $env:RUNNER_TEMP 'bundled-ytdlp'
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $exe = Join-Path $dir $dep.binary
+        Invoke-WebRequest -Uri $dep.url -OutFile $exe -MaximumRetryCount 3 -RetryIntervalSec 10
+        $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
+        if ($got -cne $dep.sha256) { throw "sha256 mismatch for $($dep.url): expected $($dep.sha256), got $got" }
+        $reported = & $exe --version
+        if ($LASTEXITCODE -ne 0) { throw "$exe --version exited $LASTEXITCODE" }
+        if ($reported -cne $dep.version) { throw "$exe reports $reported, the pin says $($dep.version)" }
+        Add-Content -LiteralPath $env:GITHUB_PATH -Value $dir
+    - name: No bundled yt-dlp for this runner
+      if: runner.os != 'Linux' && runner.os != 'Windows'
+      shell: bash
+      run: |
+        echo "the packages bundle yt-dlp for Linux and Windows only; this runner is ${RUNNER_OS}" >&2
+        exit 1

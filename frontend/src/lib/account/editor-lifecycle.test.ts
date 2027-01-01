@@ -22,9 +22,26 @@ describe('flightHolds', () => {
 		expect(flightHolds(flight, () => 'gone')).toBe(false);
 	});
 
+	it('locks while some tracker it listed is in the middle of a change, which may end on that user', () => {
+		const flight: Flight = {
+			kind: 'saving',
+			listed: { anilist: { user: 'u1' }, mal: { user: 'u2' } }
+		};
+		expect(flightHolds(flight, (p) => (p === 'anilist' ? 'changing' : 'gone'))).toBe(true);
+		expect(flightHolds(flight, (p) => (p === 'anilist' ? 'changing' : 'other'))).toBe(true);
+	});
+
 	it('locks a flight with no listing, and not one that listed no tracker', () => {
 		expect(flightHolds({ kind: 'saving' }, () => 'gone')).toBe(true);
 		expect(flightHolds({ kind: 'saving', listed: {} }, () => 'same')).toBe(false);
+	});
+});
+
+describe('listingHolds and a tracker in the middle of a change', () => {
+	it('counts it as neither the same user nor another: the retry is hidden unless another tracker is that user', () => {
+		const listed = { anilist: { user: 'u1' }, mal: { user: 'u2' } };
+		expect(listingHolds({ anilist: { user: 'u1' } }, () => 'changing')).toBe(false);
+		expect(listingHolds(listed, (p) => (p === 'anilist' ? 'changing' : 'same'))).toBe(true);
 	});
 });
 

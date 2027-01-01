@@ -83,6 +83,7 @@
 	"button_confirming": "Starting…",
 	"bar_aria_label": "Active downloads",
 	"bar_ep_label_range_progress": "Ep {current} of {total}",
+	"bar_ep_label_range_place": "Ep {episode} ({position} of {total})",
 	"bar_ep_label_range_static": "Eps {episode}",
 	"bar_ep_label_single": "Ep {episode}",
 	"bar_label_multi": [
@@ -157,6 +158,7 @@
 	"dock_title": "Downloads",
 	"dock_empty": "No downloads yet.",
 	"dock_ep_label_range_progress": "Ep {current} of {total}",
+	"dock_ep_label_range_place": "Ep {episode} ({position} of {total})",
 	"dock_ep_label_range_static": "Eps {episode}",
 	"dock_ep_label_single": "Ep {episode}",
 	"dock_cancel_aria_label": "Cancel download",
