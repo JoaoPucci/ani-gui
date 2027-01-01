@@ -32,10 +32,42 @@ describe('pushWatchedToTrackers', () => {
 		expect(calls[1].provider).toBe('mal');
 	});
 
-	it('skips providers with no bearer (orphaned token)', async () => {
-		const { d, calls } = deps({ bearerFor: (p) => (p === 'mal' ? null : 'bearer-anilist') });
+	// A tracker with no bearer as the write starts is still the write's:
+	// its runner decides it (a dropped account supersedes it there, as it
+	// does any write), and its try sends with the bearer it finds then.
+	it('runs a write that has no bearer as it starts, and sends it with the bearer its try finds', async () => {
+		const ran: Provider[] = [];
+		let malReads = 0;
+		const { d, calls } = deps({
+			bearerFor: (p) => (p === 'mal' ? (malReads++ === 0 ? null : 'bearer-mal') : 'bearer-anilist'),
+			runWrite: async <T>(
+				provider: Provider,
+				_kitsuId: string,
+				attempt: (held: HeldWrite) => Promise<T>,
+				fields: readonly WriteField[] = ['progress']
+			) => {
+				ran.push(provider);
+				return attempt({ left: () => fields });
+			}
+		});
+		await pushWatchedToTrackers(d, 'kitsu-12', 1);
+		expect(ran.sort()).toEqual(['anilist', 'mal']);
+		expect(calls.map((c) => [c.provider, c.bearer]).sort()).toEqual([
+			['anilist', 'bearer-anilist'],
+			['mal', 'bearer-mal']
+		]);
+	});
+
+	it('reports a write whose try finds no bearer either, and sends it nowhere', async () => {
+		const reported: [Provider, string | null][] = [];
+		const { d, calls } = deps({
+			bearerFor: (p) => (p === 'mal' ? null : 'bearer-anilist'),
+			reportFailure: (provider: Provider, _e: unknown, bearer: string | null) =>
+				reported.push([provider, bearer])
+		});
 		await pushWatchedToTrackers(d, 'kitsu-12', 1);
 		expect(calls.map((c) => c.provider)).toEqual(['anilist']);
+		expect(reported).toEqual([['mal', null]]);
 	});
 
 	it('is best-effort: one provider failing does not block the others or throw', async () => {
@@ -82,7 +114,7 @@ describe('pushWatchedToTrackers', () => {
 	it('reports a failure with the bearer the write was sent with, refreshed or not', async () => {
 		// The bearer is read again as the write goes: the one it went with
 		// is the one a refusal is about.
-		const reported: [Provider, string][] = [];
+		const reported: [Provider, string | null][] = [];
 		let reads = 0;
 		const d = {
 			connected: ['anilist'] as Provider[],
@@ -90,7 +122,7 @@ describe('pushWatchedToTrackers', () => {
 			updateProgress: vi.fn(async () => {
 				throw new Error('refused');
 			}),
-			reportFailure: (provider: Provider, _e: unknown, bearer: string) =>
+			reportFailure: (provider: Provider, _e: unknown, bearer: string | null) =>
 				reported.push([provider, bearer])
 		};
 		await pushWatchedToTrackers(d, 'kitsu-12', 3);
@@ -98,7 +130,7 @@ describe('pushWatchedToTrackers', () => {
 	});
 
 	it('reports the bearer the write started with when none is to be had as it goes', async () => {
-		const reported: [Provider, string][] = [];
+		const reported: [Provider, string | null][] = [];
 		let reads = 0;
 		const d = {
 			connected: ['anilist'] as Provider[],
@@ -106,7 +138,7 @@ describe('pushWatchedToTrackers', () => {
 			updateProgress: vi.fn(async () => {
 				throw new Error('refused');
 			}),
-			reportFailure: (provider: Provider, _e: unknown, bearer: string) =>
+			reportFailure: (provider: Provider, _e: unknown, bearer: string | null) =>
 				reported.push([provider, bearer])
 		};
 		await pushWatchedToTrackers(d, 'kitsu-12', 3);

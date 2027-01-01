@@ -89,6 +89,33 @@ describe('setEntryAcrossTrackers', () => {
 		expect(setEntry).toHaveBeenCalledTimes(1);
 	});
 
+	// As for a watched episode: no bearer as the save starts, and its
+	// runner still decides it, its try sending with the bearer it finds.
+	it('runs a save that has no bearer as it starts, and writes it with the bearer its try finds', async () => {
+		const ran: Provider[] = [];
+		let reads = 0;
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const out = await setEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => (reads++ === 0 ? null : 'tok-m'),
+				getEntry: async () => null,
+				setEntry,
+				runWrite: (provider, _kitsuId, attempt, fields = []) => {
+					ran.push(provider);
+					return attempt({ left: () => fields });
+				}
+			},
+			'kitsu-12',
+			{ status: 'planning', statusChanged: false, progress: 0 }
+		);
+		expect(ran).toEqual(['mal']);
+		expect(out).toEqual({ written: 1, failed: 0 });
+		expect(setEntry).toHaveBeenCalledWith('mal', 'tok-m', expect.anything());
+	});
+
 	it('an unmappable setEntry (null) is neither written nor failed; a throw is a failure', async () => {
 		const getEntry = vi.fn<NonNullable<SetEntryDeps['getEntry']>>(
 			async (): Promise<EntryView | null> => null
@@ -198,6 +225,28 @@ describe('removeEntryAcrossTrackers', () => {
 		expect(removeEntry).toHaveBeenCalledWith('anilist', 'tok', 'kitsu-12');
 		expect(forgetCached).toHaveBeenCalledTimes(1);
 		expect(forgetCached).toHaveBeenCalledWith('mal', 'kitsu-12');
+	});
+
+	it('runs a removal that has no bearer as it starts, and removes with the bearer its try finds', async () => {
+		const ran: Provider[] = [];
+		let reads = 0;
+		const removeEntry = vi.fn<NonNullable<RemoveEntryDeps['removeEntry']>>(async () => undefined);
+		const out = await removeEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => (reads++ === 0 ? null : 'tok-m'),
+				getEntry: async () => present,
+				removeEntry,
+				runWrite: (provider, _kitsuId, attempt, fields = ['status', 'progress']) => {
+					ran.push(provider);
+					return attempt({ left: () => fields });
+				}
+			},
+			'kitsu-12'
+		);
+		expect(ran).toEqual(['mal']);
+		expect(out).toEqual({ removed: 1, failed: 0 });
+		expect(removeEntry).toHaveBeenCalledWith('mal', 'tok-m', 'kitsu-12');
 	});
 
 	it('a present tracker whose delete fails is reported as failed (partial removal)', async () => {
