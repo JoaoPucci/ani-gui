@@ -17,9 +17,8 @@
 # numbering_offset_store.rs and the migration lock in cache/db.rs), a
 # download's names claimed before they are filled (download.rs), the
 # write probe of a download folder (download_work_folder.rs), a cached
-# image's modification time bumped on a hit (meta/images.rs), the dub
-# self-check's own whole-file writer (sources/dub/install_replace.rs),
-# and inline cases' fixtures (meta/images.rs, api/mod.rs,
+# image's modification time bumped on a hit (meta/images.rs), and
+# inline cases' fixtures (meta/images.rs, api/mod.rs,
 # commands/play.rs).
 3	backend/src/api/mod.rs
 1	backend/src/cache/db.rs
@@ -29,4 +28,3 @@
 1	backend/src/commands/numbering_offset_store.rs
 4	backend/src/commands/play.rs
 10	backend/src/meta/images.rs
-1	backend/src/sources/dub/install_replace.rs
