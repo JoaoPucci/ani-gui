@@ -197,6 +197,7 @@ impl<F: Fetch> Provider for HianimeClient<F> {
             master_url: stream.url,
             referer: stream.referer,
             subtitles: stream.subtitles,
+            separate_audio: stream.separate_audio,
         })
     }
 
