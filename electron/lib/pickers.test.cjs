@@ -96,6 +96,19 @@ test("a picker asked with no options keeps its defaults", async () => {
   ]);
 });
 
+// An empty default path is none, and the folder picker takes no
+// filters, whatever it is handed.
+test("an empty default path is dropped, and the folder picker ignores filters", async () => {
+  const { calls, dialog } = fakeDialog();
+  const handlers = pickerHandlers({ dialog, BrowserWindow: fakeBrowserWindow(new Map()) });
+  await handlers.pickDirectory({ sender }, { defaultPath: "", filters: [{ name: "x", extensions: ["x"] }] });
+  await handlers.pickFile({ sender }, { defaultPath: "" });
+  assert.deepEqual(calls, [
+    [{ properties: ["openDirectory", "createDirectory"], title: "Choose download folder", defaultPath: undefined }],
+    [{ properties: ["openFile"], title: "Choose file", defaultPath: undefined, filters: undefined }],
+  ]);
+});
+
 // dialog.showOpenDialog is looked up when a picker opens, not when the
 // handlers are made: the e2e suite swaps it in the running app to see
 // what a picker is opened with (electron/e2e/pickers.spec.ts).
