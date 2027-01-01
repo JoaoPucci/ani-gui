@@ -75,7 +75,11 @@ frontend/
 tests/bash/helpers/install-bats.sh    # one-time, pins bats-core + plugins
 tests/bash/helpers/run-suite.sh
 
-# Rust backend
+# Rust backend (on Linux and Windows it needs ffmpeg and ffprobe on
+# PATH: one case downloads through the real ffmpeg and reads the file
+# with ffprobe, backend/src/commands/download_audio_real_tools_test.rs;
+# CI's Windows leg uses the installer's build, the zip pinned in
+# INSTALL_TIME_DEPS in electron/scripts/fetch-windows-deps.mjs)
 cd backend && cargo test --workspace
 cd backend && cargo test --test proptests
 # ... and as CI's Unix legs run it, under a temporary directory whose

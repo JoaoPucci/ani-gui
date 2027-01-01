@@ -12,6 +12,7 @@ This page covers the dev environment, the build pipeline, and debugging tips. Fo
 | `bats-core`, `bats-mock`, `bats-assert`, `bats-file` | pinned in `tests/bash/helpers/install-bats.sh` | bash tests |
 | `shellcheck`, `shfmt` | latest stable | bash linters |
 | `mpv` | any | optional escape-hatch player |
+| `ffmpeg`, `ffprobe` | the distribution's on Linux; on Windows the installer's build, pinned in `INSTALL_TIME_DEPS` in `electron/scripts/fetch-windows-deps.mjs` | one `cargo test` case downloads through the real ffmpeg and reads the file with ffprobe, on Linux and Windows, and fails naming the tool without them |
 
 ## First-time setup
 
@@ -32,6 +33,9 @@ sudo curl -sSL -o /usr/local/bin/shfmt \
 # Rust sidecar backend
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 sudo apt install -y build-essential libssl-dev pkg-config
+# On Linux `cargo test` runs one download through the real ffmpeg and
+# reads it with ffprobe, and fails naming the tool without them
+sudo apt install -y ffmpeg
 ```
 
 ```sh

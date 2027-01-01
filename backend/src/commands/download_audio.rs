@@ -38,6 +38,23 @@ pub(crate) fn ffmpeg_discards(audio: Option<&AudioHint>) -> Vec<String> {
     })
 }
 
+/// ffmpeg's output options, placed after `-c copy` and before the
+/// output: the kept audio tagged with the hinted language's ISO 639-2
+/// code ([`crate::scraper::subtitle_language::iso639_2`]). The mp4
+/// muxer drops the two-letter `LANGUAGE` ffmpeg reads from the master,
+/// and keeps a three-letter one. Nothing without a hint, for a language
+/// with no code, and when the master holds a rendition the discards
+/// cannot reach, which ffmpeg may keep instead: never a guess.
+#[must_use]
+pub(crate) fn ffmpeg_language_tag(audio: Option<&AudioHint>) -> Vec<String> {
+    audio
+        .filter(|hint| hint.covers_all)
+        .and_then(|hint| crate::scraper::subtitle_language::iso639_2(&hint.language))
+        .map_or_else(Vec::new, |code| {
+            vec!["-metadata:s:a:0".to_string(), format!("language={code}")]
+        })
+}
+
 /// The `BANDWIDTH`s of the variants a download at `quality` does not
 /// take, from a master whose audio sits in renditions of their own —
 /// the one master [`crate::scraper::hls::stream_url`] keeps whole at a

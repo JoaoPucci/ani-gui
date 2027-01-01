@@ -27,7 +27,7 @@
 		waitsOnCount
 	} from '$lib/download/range-error';
 	import { startedDownload } from '$lib/download/build-args';
-	import { audioLabel } from '$lib/download/audio-label';
+	import { audioLabel, downloadedAudio, inOtherAudio } from '$lib/download/audio-label';
 	import type { DownloadArgs } from '$lib/api';
 	import { m } from '$lib/paraglide/messages';
 	import { settleOnThrow } from '$lib/settle-on-throw';
@@ -305,9 +305,10 @@
 	});
 	onDestroy(() => seed.drop());
 
-	// The audio downloaded, named where it is not the one chosen.
-	const downloadAudio = $derived((mode === 'this' ? thisAudio : null) ?? args?.mode ?? 'sub');
-	const otherAudio = $derived(args !== null && downloadAudio !== args.mode);
+	// The audio downloaded, named where it is not the one chosen
+	// ($lib/download/audio-label).
+	const downloadAudio = $derived(downloadedAudio(mode, thisAudio, args));
+	const otherAudio = $derived(inOtherAudio(downloadAudio, args));
 
 	// The modal hands focus back to what opened it as it goes; what was
 	// drawn anew meanwhile left it on nothing.

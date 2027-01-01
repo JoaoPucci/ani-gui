@@ -112,6 +112,27 @@ outputs() { printf 'relevant=%s\npicker=%s\ntracker_map=%s' "$1" "$2" "$3"; }
     [ "$output" = "$(outputs true false false)" ]
 }
 
+@test "the Windows fetcher selects the Rust pipeline only: its test leg reads the ffmpeg pin" {
+    head=$(change electron/scripts/fetch-windows-deps.mjs)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
+@test "the module the Windows fetcher imports selects the Rust pipeline only" {
+    head=$(change electron/lib/dep-staging.cjs)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
+@test "the Linux fetcher selects nothing: the Rust pipeline reads no pin from it" {
+    head=$(change electron/scripts/fetch-linux-deps.mjs)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs false false false)" ]
+}
+
 @test "the toolchain pin selects the Rust pipeline only" {
     head=$(change rust-toolchain.toml)
     run filter pull_request "$base" "$head"
