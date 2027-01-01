@@ -28,11 +28,16 @@ export function writeTargets(): Provider[] {
 }
 
 /** The bearer a save to `provider` goes with (`freshBearerFor`), or,
- *  while it waits on a change, the one the change began from. */
+ *  while it waits on a change, the one the change began from. A change
+ *  that settled while the bearer was being looked up is read again: the
+ *  lookup answered for the change, and the bearer is the one it settled
+ *  on. */
 export async function writeBearer(provider: Provider): Promise<string | null> {
+	const waited = waitsOnChange(provider);
 	const now = await freshBearerFor(provider);
-	if (now !== null || !waitsOnChange(provider)) return now;
-	return accountStore.changeOrigin[provider]?.access_token ?? null;
+	if (now !== null) return now;
+	if (waitsOnChange(provider)) return accountStore.changeOrigin[provider]?.access_token ?? null;
+	return waited ? writeBearer(provider) : null;
 }
 
 /** The accounts a list-editor save or removal made now is listed under,
