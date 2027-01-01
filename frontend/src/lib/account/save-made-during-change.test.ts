@@ -292,3 +292,59 @@ describe('a removal from the list made while "Sign in again" is under way', () =
 		expect(fromAniList()).toEqual([]);
 	});
 });
+
+// A save's first look at its bearer answers for the sign-in as it stood:
+// none. The sign-in can settle before that answer is read, and the save
+// is then decided by how it ended, as one that waited is.
+describe('a save made as "Sign in again" settles while its bearer is looked up', () => {
+	const renewed = (user_id: string): PersistedAccount => ({
+		...as(user_id),
+		access_token: `anilist-tok-${user_id}-new`
+	});
+	const toAniList = () => setEntry.mock.calls.filter((c) => c[0] === 'anilist');
+
+	it('sends the progress with the bearer the sign-in ended on, the same user', async () => {
+		signingInAgain();
+		const write = syncWatchedToTrackers('42', 6, null, false, FRIEREN);
+		accountStore.setConnected('anilist', renewed('u1'));
+		await write;
+		expect(progressSent()).toEqual([6]);
+		expect(updateProgress.mock.calls[0][1]).toBe('anilist-tok-u1-new');
+		expect(said()).toEqual([]);
+	});
+
+	it('lets the progress go without a word when the sign-in ended on another user', async () => {
+		signingInAgain();
+		const write = syncWatchedToTrackers('42', 6, null, false, FRIEREN);
+		accountStore.setConnected('anilist', renewed('u2'));
+		await write;
+		expect(progressSent()).toEqual([]);
+		expect(said()).toEqual([]);
+	});
+
+	it('writes the list-editor save with the bearer the sign-in ended on, the same user', async () => {
+		signingInAgain();
+		const saving = syncSetEntry('42', { status: 'paused', statusChanged: true, progress: 3 });
+		accountStore.setConnected('anilist', renewed('u1'));
+		expect(await saving).toMatchObject({ written: 1, failed: 0 });
+		expect(toAniList()[0][1]).toBe('anilist-tok-u1-new');
+	});
+
+	it('counts the list-editor save neither written nor failed when the sign-in ended on another user', async () => {
+		signingInAgain();
+		const saving = syncSetEntry('42', { status: 'paused', statusChanged: true, progress: 3 });
+		accountStore.setConnected('anilist', renewed('u2'));
+		expect(await saving).toEqual({ written: 0, failed: 0, superseded: true });
+		expect(toAniList()).toEqual([]);
+	});
+
+	it('removes the row with the bearer the sign-in ended on, the same user', async () => {
+		signingInAgain();
+		const removing = syncRemoveEntry('42');
+		accountStore.setConnected('anilist', renewed('u1'));
+		expect(await removing).toMatchObject({ removed: 1, failed: 0 });
+		expect(removeEntry.mock.calls.filter((c) => c[0] === 'anilist')[0][1]).toBe(
+			'anilist-tok-u1-new'
+		);
+	});
+});
