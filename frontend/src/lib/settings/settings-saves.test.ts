@@ -23,7 +23,11 @@ const settings = (over: Partial<Config> = {}) =>
  *  held until released, landing or refused. */
 function page(
 	start: Config = settings(),
-	{ typedMs, untold }: { typedMs?: number; untold?: boolean } = { typedMs: 20 }
+	{
+		typedMs,
+		untold,
+		commandWritten
+	}: { typedMs?: number; untold?: boolean; commandWritten?: () => void } = { typedMs: 20 }
 ) {
 	let stored = start;
 	let cfg: Config | null = start;
@@ -77,6 +81,7 @@ function page(
 		chain: () => chain,
 		pending,
 		askKind: () => new Promise<string>((resolve) => (kindAnswer = resolve)),
+		commandWritten,
 		locale: {
 			// The app is in the language it last reloaded into.
 			inUse: () => reloads.at(-1) ?? 'en',
@@ -230,6 +235,43 @@ describe("the Settings page's saves", () => {
 		await until(() => p.landed.length === 1);
 		expect(p.landed[0].actions).toEqual(['save', 'save_kind']);
 		expect(p.stored()).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+	});
+
+	it('of a type change tell the page once it holds the command the answer brought', async () => {
+		const held: string[] = [];
+		const p = page(settings(), {
+			typedMs: 20,
+			commandWritten: () => held.push(p.cfg().external_player)
+		});
+		p.saves.setKind('vlc');
+		await tick();
+		p.answerKind('vlc');
+		await until(() => held.length === 1);
+		expect(held).toEqual(['vlc']);
+	});
+
+	it('of a type change save it though telling the page of its command throws, and log that once', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const p = page(settings(), {
+				typedMs: 20,
+				commandWritten: () => {
+					throw new Error('the page is gone');
+				}
+			});
+			p.saves.setKind('vlc');
+			await tick();
+			p.answerKind('vlc');
+			await until(() => p.puts.length === 1);
+			p.puts[0].release();
+			await until(() => p.landed.length === 1);
+			expect(p.failures).toEqual([]);
+			expect(p.stored()).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0][0]).toBe('settings: a written command could not be told');
+		} finally {
+			logged.mockRestore();
+		}
 	});
 
 	it('made before the settings were read save nothing, and say the save failed', async () => {
