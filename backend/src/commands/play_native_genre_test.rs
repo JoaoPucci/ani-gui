@@ -306,6 +306,7 @@ async fn the_memo_asks_once_for_what_it_served() {
         separate_audio: false,
     };
     assert!(memo.quality_stream_url(&source, "best").await.is_err());
+    assert!(memo.quality_stream(&source, "best").await.is_err());
     assert_eq!(memo.last_attempt_at(), client.last_attempt_at());
     memo.bound_attempt(None);
 
