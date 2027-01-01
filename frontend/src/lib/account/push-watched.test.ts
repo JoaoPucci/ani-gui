@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import { pushWatchedToTrackers, watchedStatus } from './push-watched';
 import type { Provider } from './types';
 import type { HeldWrite, WriteField } from './save-when-allowed';
+import { saveWhenTrackerAllows } from './busy-save';
 
 function deps(overrides: Partial<Parameters<typeof pushWatchedToTrackers>[0]> = {}) {
 	const calls: Array<{ provider: Provider; bearer: string; body: unknown }> = [];
@@ -274,5 +275,40 @@ describe('pushWatchedToTrackers telling its held write what it sends', () => {
 		await pushWatchedToTrackers(d, 'kitsu-12', 12, 12, true);
 		expect(told).toEqual([{ kitsu_id: 'kitsu-12', progress: 12, status: 'completed' }]);
 		expect(order).toEqual(['told', 'sent']);
+	});
+});
+
+describe('two watched episodes of a show, the older slower to find its bearer', () => {
+	it('sends the newer episode, and lets the older go', async () => {
+		let release!: (bearer: string) => void;
+		const slow = new Promise<string>((resolve) => (release = resolve));
+		const sent: unknown[] = [];
+		const deps = (bearerFor: () => string | Promise<string>) => ({
+			connected: ['anilist'] as Provider[],
+			bearerFor,
+			updateProgress: vi.fn(async (_p: Provider, _b: string, body: unknown) => {
+				sent.push(body);
+				return null;
+			}),
+			runWrite: <T>(
+				provider: Provider,
+				kitsuId: string,
+				attempt: (held: HeldWrite) => Promise<T>,
+				fields?: readonly WriteField[]
+			) => saveWhenTrackerAllows(provider, kitsuId, attempt, fields)
+		});
+		const older = pushWatchedToTrackers(
+			deps(() => slow),
+			'kitsu-order-watch',
+			5
+		);
+		await pushWatchedToTrackers(
+			deps(() => 'tok'),
+			'kitsu-order-watch',
+			6
+		);
+		release('tok');
+		await older;
+		expect(sent).toEqual([{ kitsu_id: 'kitsu-order-watch', progress: 6 }]);
 	});
 });

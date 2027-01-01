@@ -4,7 +4,8 @@ import { AccountApiError } from './api';
 import { SupersededError } from './save-when-allowed';
 import type { EntryView, ListEntry, ListStatus, Provider } from './types';
 
-import type { SetEntryDeps } from './set-entry';
+import type { RunWrite, SetEntryDeps } from './set-entry';
+import { saveWhenTrackerAllows } from './busy-save';
 import type { RemoveEntryDeps } from './set-entry';
 function fakeEntry(provider: Provider): ListEntry {
 	return {
@@ -449,4 +450,92 @@ describe('setEntryAcrossTrackers — every other status on MyAnimeList', () => {
 			});
 		});
 	}
+});
+
+// A write takes its fields from the older writes of the show as it is
+// made, not once its bearer is in: an older write whose bearer lookup
+// is slower (a token refreshed first, say) must not start after a newer
+// one and send over it.
+describe('two writes of a show, the older slower to find its bearer', () => {
+	const ledger: RunWrite = (provider, kitsuId, attempt, fields) =>
+		saveWhenTrackerAllows(provider, kitsuId, attempt, fields);
+	const slowBearer = () => {
+		let release!: (bearer: string) => void;
+		const bearer = new Promise<string>((resolve) => (release = resolve));
+		return { bearer, release };
+	};
+
+	it('writes the newer save, and lets the older go', async () => {
+		const { bearer, release } = slowBearer();
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const deps = (bearerFor: SetEntryDeps['bearerFor']): SetEntryDeps => ({
+			connected: ['anilist'],
+			bearerFor,
+			getEntry: async () => present,
+			setEntry,
+			runWrite: ledger
+		});
+		const older = setEntryAcrossTrackers(
+			deps(() => bearer),
+			'kitsu-order-save',
+			{
+				status: 'paused',
+				statusChanged: true,
+				progress: 3
+			}
+		);
+		const newer = await setEntryAcrossTrackers(
+			deps(() => 'tok'),
+			'kitsu-order-save',
+			{
+				status: 'completed',
+				statusChanged: true,
+				progress: 12
+			}
+		);
+		release('tok');
+		expect(newer).toEqual({ written: 1, failed: 0 });
+		expect(await older).toEqual({ written: 0, failed: 0, superseded: true });
+		expect(setEntry).toHaveBeenCalledTimes(1);
+		expect(setEntry).toHaveBeenCalledWith('anilist', 'tok', {
+			kitsu_id: 'kitsu-order-save',
+			status: 'completed',
+			progress: 12
+		});
+	});
+
+	it('writes a newer save over an older removal, and lets the removal go', async () => {
+		const { bearer, release } = slowBearer();
+		const removeEntry = vi.fn<NonNullable<RemoveEntryDeps['removeEntry']>>(async () => undefined);
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const removal = removeEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => bearer,
+				getEntry: async () => present,
+				removeEntry,
+				runWrite: ledger
+			},
+			'kitsu-order-removal'
+		);
+		const save = await setEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => 'tok',
+				getEntry: async () => present,
+				setEntry,
+				runWrite: ledger
+			},
+			'kitsu-order-removal',
+			{ status: 'watching', statusChanged: true, progress: 4 }
+		);
+		release('tok');
+		expect(save).toEqual({ written: 1, failed: 0 });
+		expect(await removal).toEqual({ removed: 0, failed: 0, superseded: true });
+		expect(removeEntry).not.toHaveBeenCalled();
+	});
 });
