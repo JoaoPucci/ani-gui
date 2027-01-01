@@ -1,6 +1,7 @@
 //! Replacing a file whole: the one way the backend saves a file it
 //! keeps (the watch history, the settings, the onboarding record, the
-//! numbering offsets, the flags cache and overrides, cached images).
+//! numbering offsets, the flags cache and overrides, cached images, the
+//! dub self-check record).
 //!
 //! The bytes go to a sidecar beside the file, `<name><suffix>`, in the
 //! same folder so the rename never crosses a volume. The sidecar is
