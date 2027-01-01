@@ -39,7 +39,6 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import { accountStore } from '../../src/lib/account/store.svelte';
 import { toastStore } from '../../src/lib/toasts/store.svelte';
 import { editorFlights } from '../../src/lib/account/editor-flights.svelte';
-import type { Flight } from '../../src/lib/account/editor-flight';
 
 import type {
 	AiringStatus,
@@ -239,23 +238,60 @@ async function remount() {
 	await until(() => trigger() !== null && !trigger()!.disabled, 'the list control again');
 }
 
-/** AniList's account starts being changed — a disconnect in progress:
- *  the tracker is still listed as connected, so the page does not
- *  re-read, and the held write is no longer this account's. The store
- *  does not announce the change flag on its own, so the editor sees the
- *  lock lift at its next look at the flights, which another show's
- *  write settling gives it here. */
-function beginAniListChange() {
-	accountStore.beginAccountChange('anilist');
-	const elsewhere: Flight = { kind: 'saving' };
-	editorFlights.begin('elsewhere', elsewhere);
-	editorFlights.end('elsewhere', elsewhere);
+/** AniList is signed in as another user: the held write is no longer
+ *  this account's, so the lock lifts while the write is still out, and
+ *  the page reads the entry afresh for the new account, closing any form
+ *  open on it. A sign-in or a disconnect still under way does not lift
+ *  it: the write waits on the change and may still go
+ *  (detail-list-save-sign-in.test.ts). A disconnect that completes takes
+ *  the editor away with the tracker, so a switch is the one way a lock
+ *  lifts with the form still to hand.
+ *
+ *  The write is let go of at its next look, within a second. Its ending
+ *  is held back from the editor until the case lets it through, so the
+ *  form is open and edited first, as it is when the viewer is quicker
+ *  than that second: `letThrough` waits for the ending, checks the page
+ *  has not re-read for it, and lets it through. */
+async function switchAniListUser(seen: Seen, readsBefore: number) {
+	let held: (() => void) | null = null;
+	let release = false;
+	const end = editorFlights.end.bind(editorFlights);
+	vi.spyOn(editorFlights, 'end').mockImplementation((id, flight) => {
+		if (id === SHOW_A && !release) held = () => end(id, flight);
+		else end(id, flight);
+	});
+	accountStore.setConnected('anilist', {
+		access_token: 'other-bearer',
+		refresh_token: null,
+		expires_at_epoch_s: 4_000_000_000,
+		user_id: 'user-2',
+		username: 'someone else',
+		avatar_url: null
+	});
+	await until(() => (seen.reads[SHOW_A] ?? 0) > readsBefore, "the new account's read");
+	await until(
+		() => trigger() !== null && !trigger()!.disabled,
+		'the list control for the new account'
+	);
+	return {
+		async letThrough() {
+			await until(() => held !== null, 'the held write to be let go of');
+			expect(seen.reads[SHOW_A], 'no re-read before its ending reaches the editor').toBe(
+				readsBefore + 1
+			);
+			release = true;
+			held!();
+		}
+	};
 }
 
-/** The held write settles at the end of its wait, superseded unsent, and
- *  the editor has the page re-read. */
+/** The held write is let go of unsent, another user's now, and the editor
+ *  has the page re-read: a read past the new account's own. */
 async function untilTheHeldWriteSettles(seen: Seen, readsBefore: number) {
-	await until(() => (seen.reads[SHOW_A] ?? 0) > readsBefore, 'the re-read once the write settled');
+	await until(
+		() => (seen.reads[SHOW_A] ?? 0) > readsBefore + 1,
+		'the re-read once the write settled'
+	);
 	expect(seen.saves).toBe(1);
 }
 
@@ -390,17 +426,18 @@ describe('detail route — a held list save across an editor remount', () => {
 		await remount();
 		const readsBefore = seen.reads[SHOW_A] ?? 0;
 
-		beginAniListChange();
+		const ending = await switchAniListUser(seen, readsBefore);
 		trigger()!.click();
 		await until(() => statusSelect() !== null && !statusSelect()!.disabled, 'a fresh form');
 		pick('paused');
 
+		await ending.letThrough();
 		await untilTheHeldWriteSettles(seen, readsBefore);
 		expect(statusSelect()).not.toBeNull();
 		expect(statusSelect()!.value).toBe('paused');
 	});
 
-	it('leaves the sent form open once the user edits it after the lock lifted', async () => {
+	it('closes the sent form when a switch lifts the lock, and leaves the form reopened and edited open when the held write settles', async () => {
 		const seen: Seen = { reads: {}, saves: 0 };
 		useShows(seen);
 		detail = mount(DetailPage, { target });
@@ -411,10 +448,13 @@ describe('detail route — a held list save across an editor remount', () => {
 		await until(() => statusSelect() !== null, 'the sent form');
 		expect(statusSelect()!.disabled).toBe(true);
 
-		beginAniListChange();
-		await until(() => !statusSelect()!.disabled, 'the lock to lift');
+		const ending = await switchAniListUser(seen, readsBefore);
+		expect(statusSelect(), "the new account's read closes the sent form").toBeNull();
+		trigger()!.click();
+		await until(() => statusSelect() !== null && !statusSelect()!.disabled, 'the form reopened');
 		pick('paused');
 
+		await ending.letThrough();
 		await untilTheHeldWriteSettles(seen, readsBefore);
 		expect(statusSelect()).not.toBeNull();
 		expect(statusSelect()!.value).toBe('paused');

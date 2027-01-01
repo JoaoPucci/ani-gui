@@ -104,7 +104,7 @@ afterEach(() => {
 
 describe('a progress save whose connection dropped', () => {
 	it('says at once which save is tried again, and nothing more once a try lands', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValueOnce(dropped()).mockResolvedValue(null);
 		const write = syncWatchedToTrackers('kitsu-12', 5, null, false, frieren);
 		await vi.advanceTimersByTimeAsync(0);
@@ -122,7 +122,7 @@ describe('a progress save whose connection dropped', () => {
 	});
 
 	it('says in the same notice that it was not saved once every try dropped', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValue(dropped());
 		const write = syncWatchedToTrackers('kitsu-12', 5, null, false, frieren);
 		await vi.advanceTimersByTimeAsync(WINDOW_MS);
@@ -142,7 +142,7 @@ describe('a progress save whose connection dropped', () => {
 	});
 
 	it('names a film by its title alone', async () => {
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m' } };
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m', user_id: 'u-m' } };
 		updateProgress.mockRejectedValue(dropped());
 		const write = syncWatchedToTrackers('kitsu-30', 1, 1, true, {
 			title: 'Your Name',
@@ -160,8 +160,8 @@ describe('a progress save whose connection dropped', () => {
 	});
 
 	it('gives each tracker its own notice', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m', user_id: 'u-m' } };
 		updateProgress.mockRejectedValue(dropped());
 		const write = syncWatchedToTrackers('kitsu-12', 5, null, false, frieren);
 		await vi.advanceTimersByTimeAsync(0);
@@ -182,7 +182,7 @@ describe('a progress save whose connection dropped', () => {
 	});
 
 	it('is reported at once, as before, when the caller names no show', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValue(dropped());
 		await syncWatchedToTrackers('kitsu-12', 5);
 		expect(updateProgress).toHaveBeenCalledTimes(1);
@@ -194,7 +194,7 @@ describe('a progress save whose connection dropped', () => {
 
 describe('a progress save the tracker answered', () => {
 	it('is reported at once when it was refused, and not tried again', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValue(
 			Object.assign(new Error('rejected'), {
 				status: 422,
@@ -209,7 +209,7 @@ describe('a progress save the tracker answered', () => {
 	});
 
 	it("is not tried again when its bearer was refused: that is the sign-in's to renew", async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValue(
 			new AccountApiError(
 				401,

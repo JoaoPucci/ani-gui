@@ -37,8 +37,7 @@
 	import { reopenForm, type Flight } from '$lib/account/editor-flight';
 	import { editorFlights } from '$lib/account/editor-flights.svelte';
 	import { adoptedLanding, stillHere, type Watched } from '$lib/account/editor-lifecycle';
-	import { listAccounts } from '$lib/account/held-account';
-	import { accountStore } from '$lib/account/store.svelte';
+	import { listWriteTargets } from '$lib/account/write-targets';
 	import { toastStore } from '$lib/toasts/store.svelte';
 	import { guardedWrite, type WriteRun } from '$lib/account/editor-guard';
 	import { m } from '$lib/paraglide/messages';
@@ -219,7 +218,7 @@
 			kind: 'saving',
 			sent: { status: sentStatus, progress: sentProgress, seededStatus },
 			owner: self,
-			listed: listAccounts(accountStore.connected)
+			listed: listWriteTargets()
 		};
 		editorFlights.begin(id, started);
 		began(started);
@@ -383,7 +382,7 @@
 		const started: Flight = {
 			kind: 'removing',
 			owner: self,
-			listed: listAccounts(accountStore.connected)
+			listed: listWriteTargets()
 		};
 		editorFlights.begin(id, started);
 		began(started);
