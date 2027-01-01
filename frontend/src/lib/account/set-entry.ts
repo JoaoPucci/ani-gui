@@ -8,7 +8,8 @@ import { getEntry, removeEntry, setEntry } from './entry-api';
 import { forgetCachedUnder } from './forget-cached';
 import { failedWith, outcomeFlags, tallyFanout, type FanoutResult } from './set-entry-outcome';
 import { ALL_FIELDS, type HeldWrite, type WriteField } from './save-when-allowed';
-import { bearerNow, sendRemoval, sendSave } from './set-entry-send';
+import { sendRemoval, sendSave } from './set-entry-send';
+import { bearerNow } from './try-bearer';
 import { writeBearer, writeTargets } from './write-targets';
 import { invalidateWatchLater } from './watch-later-refresh';
 import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-changes';
@@ -64,8 +65,9 @@ export interface SetEntryDeps {
 	/** How each provider's write is run; {@link runOnce} when omitted. */
 	runWrite?: RunWrite;
 	/** Told of each tracker that did not take the call — not one a newer
-	 *  write replaced — with the bearer the call was sent with. */
-	noteFailure?: (provider: Provider, error: unknown, bearer: string) => void;
+	 *  write replaced — with the bearer the call was sent with, none when
+	 *  no call was sent for want of one. */
+	noteFailure?: (provider: Provider, error: unknown, bearer: string | null) => void;
 }
 
 export interface RemoveEntryDeps {
@@ -79,8 +81,9 @@ export interface RemoveEntryDeps {
 	/** How each provider's removal is run; {@link runOnce} when omitted. */
 	runWrite?: RunWrite;
 	/** Told of each tracker that did not take the call — not one a newer
-	 *  write replaced — with the bearer the call was sent with. */
-	noteFailure?: (provider: Provider, error: unknown, bearer: string) => void;
+	 *  write replaced — with the bearer the call was sent with, none when
+	 *  no call was sent for want of one. */
+	noteFailure?: (provider: Provider, error: unknown, bearer: string | null) => void;
 }
 
 /** The outcome of a multi-tracker save, split so the caller can tell a
@@ -89,8 +92,8 @@ export interface RemoveEntryDeps {
 export interface SetOutcome {
 	/** Trackers the edit was written to. */
 	written: number;
-	/** Trackers we couldn't confirm written — a write that threw, or an
-	 *  unreachable (no-bearer) provider. */
+	/** Trackers we couldn't confirm written — a write that threw, or one
+	 *  whose try found no bearer to send with (`try-bearer.ts`). */
 	failed: number;
 	/** Present (and `true`) when at least one connected tracker rejected the
 	 *  call with a 429 (rate limit). Lets the editor show a "rate-limited, try
@@ -112,8 +115,8 @@ export function savedFields(save: EditorSave): readonly WriteField[] {
  * provider off that provider's live entry: send `status` only where the
  * row is missing (so it's created with the editor's status) or where the
  * user changed it; otherwise send progress alone so a tracker keeps its
- * own status. A write that throws — or a provider we can't reach (no
- * bearer) — is tallied as `failed`; an unmappable show (`setEntry` → null)
+ * own status. A write that throws — or whose try finds no bearer to send
+ * with — is tallied as `failed`; an unmappable show (`setEntry` → null)
  * is neither, so the caller can require `failed === 0` before treating the
  * save as clean rather than silently leaving a connected tracker stale.
  */
@@ -126,10 +129,12 @@ export async function setEntryAcrossTrackers(
 	const runWrite = deps.runWrite ?? runOnce;
 	const results = await Promise.all(
 		deps.connected.map(async (provider): Promise<FanoutResult> => {
+			// None as the save starts is for its runner to decide: an
+			// account dropped meanwhile supersedes it there, and its try
+			// reads the bearer again (`try-bearer.ts`).
 			const bearer = await deps.bearerFor(provider);
-			if (!bearer) return 'failed'; // connected but unreachable — can't confirm written
 			// The bearer the save last went with: a refusal is about it.
-			let sent = bearer;
+			let sent: string | null = bearer;
 			try {
 				const res = await runWrite(
 					provider,
@@ -164,7 +169,8 @@ export interface RemoveOutcome {
 	/** Trackers that had the entry and removed it. */
 	removed: number;
 	/** Trackers we couldn't confirm clean — a present tracker whose delete
-	 *  failed, a read that threw, or an unreachable (no-bearer) provider. */
+	 *  failed, a read that threw, or a try that found no bearer to send
+	 *  with. */
 	failed: number;
 	/** Present (and `true`) when a connected tracker rejected a call with a 429
 	 *  (rate limit) — see {@link SetOutcome.rateLimited}. */
@@ -178,7 +184,8 @@ export interface RemoveOutcome {
  * provider first: one without the row is sent nothing, its stale cached
  * row (if any) is cleared locally, and it counts toward neither tally. A
  * present tracker whose delete fails — or
- * any provider we can't confirm clean (read threw, no bearer) — is tallied
+ * any provider we can't confirm clean (read threw, no bearer as its try
+ * went) — is tallied
  * as `failed`, so the caller keeps the entry visible rather than claiming a
  * clean removal while a tracker still has the row.
  */
@@ -190,10 +197,10 @@ export async function removeEntryAcrossTrackers(
 	const runWrite = deps.runWrite ?? runOnce;
 	const results = await Promise.all(
 		deps.connected.map(async (provider): Promise<FanoutResult> => {
+			// As for a save: none as it starts is for its runner to decide.
 			const bearer = await deps.bearerFor(provider);
-			if (!bearer) return 'failed'; // connected but unreachable — can't confirm clean
 			// The bearer the removal last went with: a refusal is about it.
-			let sent = bearer;
+			let sent: string | null = bearer;
 			try {
 				return await runWrite(provider, kitsuId, async (held) => {
 					sent = await bearerNow(deps, provider, bearer);

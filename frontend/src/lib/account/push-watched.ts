@@ -12,6 +12,7 @@ import { reportProgressNotSaved, saveWhenTrackerAllows, UnreachedError } from '.
 import { accountStanding, listAccounts } from './held-account';
 import { keepWrite, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
 import { trackerCallFailed } from './tracker-failure';
+import { bearerNow } from './try-bearer';
 import { dropWords } from './drop-copy';
 import type { ShowName } from './show-name';
 
@@ -36,8 +37,9 @@ export interface PushWatchedDeps {
 		fields?: readonly WriteField[]
 	) => Promise<T>;
 	/** Tell the user `provider` did not take the write, and why; `bearer`
-	 *  is the one the write was sent with. */
-	reportFailure?: (provider: Provider, error: unknown, bearer: string) => void;
+	 *  is the one the write was sent with, none when it was not sent for
+	 *  want of one. */
+	reportFailure?: (provider: Provider, error: unknown, bearer: string | null) => void;
 }
 
 /**
@@ -104,10 +106,12 @@ export async function pushWatchedToTrackers(
 		deps.runWrite ?? ((_provider, _kitsuId, attempt) => attempt({ left: () => fields }));
 	await Promise.all(
 		deps.connected.map(async (provider) => {
+			// None as the write starts is for its runner to decide: an
+			// account dropped meanwhile supersedes it there, and its try
+			// reads the bearer again (`try-bearer.ts`).
 			const bearer = await deps.bearerFor(provider);
-			if (!bearer) return;
 			// The bearer the write last went with: a refusal is about it.
-			let sent = bearer;
+			let sent: string | null = bearer;
 			try {
 				await runWrite(
 					provider,
@@ -115,7 +119,7 @@ export async function pushWatchedToTrackers(
 					async (held) => {
 						// The bearer the account holds now: a held write waits
 						// long enough for its token to be refreshed meanwhile.
-						const now = (await deps.bearerFor(provider)) ?? bearer;
+						const now = await bearerNow(deps, provider, bearer);
 						sent = now;
 						// A sign-in or an account change begun while the bearer
 						// was read: the try starts over once it has settled.
