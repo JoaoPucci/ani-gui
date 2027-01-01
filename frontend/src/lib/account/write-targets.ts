@@ -29,9 +29,10 @@ export function writeTargets(): Provider[] {
 
 /** The bearer a save to `provider` goes with (`freshBearerFor`), or,
  *  while it waits on a change, the one the change began from. A change
- *  that settled while the bearer was being looked up is read again: the
- *  lookup answered for the change, and the bearer is the one it settled
- *  on. */
+ *  it was waiting on as the lookup began, settled by the time the lookup
+ *  answers, is read again: the lookup answered for the change, and the
+ *  bearer is the one it settled on. Whatever this answers, each try of
+ *  the save reads the bearer again (`try-bearer.ts`). */
 export async function writeBearer(provider: Provider): Promise<string | null> {
 	const waited = waitsOnChange(provider);
 	const now = await freshBearerFor(provider);

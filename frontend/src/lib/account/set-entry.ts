@@ -9,7 +9,7 @@ import { forgetCachedUnder } from './forget-cached';
 import { failedWith, outcomeFlags, tallyFanout, type FanoutResult } from './set-entry-outcome';
 import { ALL_FIELDS, type HeldWrite, type WriteField } from './save-when-allowed';
 import { sendRemoval, sendSave } from './set-entry-send';
-import { bearerNow } from './try-bearer';
+import { bearerNow, firstBearer } from './try-bearer';
 import { writeBearer, writeTargets } from './write-targets';
 import { invalidateWatchLater } from './watch-later-refresh';
 import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-changes';
@@ -129,18 +129,18 @@ export async function setEntryAcrossTrackers(
 	const runWrite = deps.runWrite ?? runOnce;
 	const results = await Promise.all(
 		deps.connected.map(async (provider): Promise<FanoutResult> => {
-			// None as the save starts is for its runner to decide: an
-			// account dropped meanwhile supersedes it there, and its try
-			// reads the bearer again (`try-bearer.ts`).
-			const bearer = await deps.bearerFor(provider);
+			// Looked up as the save is made, and awaited by its first try:
+			// the save is started in its runner now, before any await
+			// (`try-bearer.ts`). None is for the runner to decide.
+			const first = firstBearer(deps, provider);
 			// The bearer the save last went with: a refusal is about it.
-			let sent: string | null = bearer;
+			let sent: string | null = null;
 			try {
 				const res = await runWrite(
 					provider,
 					kitsuId,
 					async (held) => {
-						sent = await bearerNow(deps, provider, bearer, held);
+						sent = await bearerNow(deps, provider, sent ?? (await first), held);
 						return sendSave(
 							deps,
 							{ provider, bearer: sent, kitsuId, held },
@@ -197,13 +197,13 @@ export async function removeEntryAcrossTrackers(
 	const runWrite = deps.runWrite ?? runOnce;
 	const results = await Promise.all(
 		deps.connected.map(async (provider): Promise<FanoutResult> => {
-			// As for a save: none as it starts is for its runner to decide.
-			const bearer = await deps.bearerFor(provider);
+			// As for a save: looked up now, awaited by the first try.
+			const first = firstBearer(deps, provider);
 			// The bearer the removal last went with: a refusal is about it.
-			let sent: string | null = bearer;
+			let sent: string | null = null;
 			try {
 				return await runWrite(provider, kitsuId, async (held) => {
-					sent = await bearerNow(deps, provider, bearer, held);
+					sent = await bearerNow(deps, provider, sent ?? (await first), held);
 					return sendRemoval(deps, { provider, bearer: sent, kitsuId, held });
 				});
 			} catch (e) {

@@ -12,7 +12,7 @@ import { reportProgressNotSaved, saveWhenTrackerAllows, UnreachedError } from '.
 import { accountStanding, listAccounts } from './held-account';
 import { keepWrite, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
 import { trackerCallFailed } from './tracker-failure';
-import { bearerNow } from './try-bearer';
+import { bearerNow, firstBearer } from './try-bearer';
 import { dropWords } from './drop-copy';
 import type { ShowName } from './show-name';
 
@@ -106,12 +106,12 @@ export async function pushWatchedToTrackers(
 		deps.runWrite ?? ((_provider, _kitsuId, attempt) => attempt({ left: () => fields }));
 	await Promise.all(
 		deps.connected.map(async (provider) => {
-			// None as the write starts is for its runner to decide: an
-			// account dropped meanwhile supersedes it there, and its try
-			// reads the bearer again (`try-bearer.ts`).
-			const bearer = await deps.bearerFor(provider);
+			// Looked up as the write is made, and awaited by its first try:
+			// the write is started in its runner now, before any await
+			// (`try-bearer.ts`). None is for the runner to decide.
+			const first = firstBearer(deps, provider);
 			// The bearer the write last went with: a refusal is about it.
-			let sent: string | null = bearer;
+			let sent: string | null = null;
 			try {
 				await runWrite(
 					provider,
@@ -119,7 +119,7 @@ export async function pushWatchedToTrackers(
 					async (held) => {
 						// The bearer the account holds now: a held write waits
 						// long enough for its token to be refreshed meanwhile.
-						const now = await bearerNow(deps, provider, bearer, held);
+						const now = await bearerNow(deps, provider, sent ?? (await first), held);
 						sent = now;
 						// A sign-in or an account change begun while the bearer
 						// was read: the try starts over once it has settled.
