@@ -19,6 +19,17 @@ export function tellLanded(told: () => void): void {
 	}
 }
 
+/** Tell the page a type change's answer changed the command it holds
+ *  (`told`); a telling that throws is logged, and the change still
+ *  saves: it is not a failed one. */
+export function tellWritten(told: () => void): void {
+	try {
+		told();
+	} catch (thrown) {
+		console.error('settings: a written command could not be told', thrown);
+	}
+}
+
 /** What logs a write the page started with `void` that rejected. */
 export function loggedAs(what: string): (thrown: unknown) => void {
 	return (thrown) => console.error(what, thrown);

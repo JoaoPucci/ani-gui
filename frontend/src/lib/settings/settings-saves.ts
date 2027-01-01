@@ -18,7 +18,7 @@ import { createKindChange, type AskCommand } from './kind-change';
 import { createLocaleSaves } from './locale-saves';
 import { createPageChanges } from './page-changes';
 import type { HeldWrites } from './pending-writes';
-import { loggedAs, tellFailed, tellLanded } from './save-telling';
+import { loggedAs, tellFailed, tellLanded, tellWritten } from './save-telling';
 import { saveSourcesOff } from './sources-off-save';
 import { createTypedWrite } from './typed-write';
 import { READ_WAIT_MS, within, type WriteChain, type WriteHooks } from './write-chain';
@@ -45,6 +45,9 @@ export interface SettingsSavesDeps {
 	};
 	/** What a player type change makes of the command (the backend). */
 	askKind: AskCommand;
+	/** The page holds a command a player type change's answer changed
+	 *  ($lib/settings/kind-change). */
+	commandWritten?: () => void;
 	/** The app's language. */
 	locale: {
 		inUse(): string;
@@ -150,7 +153,8 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 		deps.read,
 		(next) => persist(next, ['save', 'save_kind']).then(() => {}),
 		(e) => tell('save_kind', e),
-		() => deps.pending.report()
+		() => deps.pending.report(),
+		() => tellWritten(() => deps.commandWritten?.())
 	);
 	// A close waits for a change still asked about or saving. Leaving
 	// the page does not stop it, so it stays held until done.
