@@ -5,14 +5,14 @@
 
 import type { ListEntry, Provider } from './types';
 import { updateProgress } from './api';
-import { accountStore } from './store.svelte';
-import { freshBearerFor } from './fresh-bearer';
+import { writeBearer, writeTargets } from './write-targets';
 import { invalidateWatchLater } from './watch-later-refresh';
 import { announceEnds, listChanges, recordEnd, type WriteEnd } from './list-changes';
 import { reportProgressNotSaved, saveWhenTrackerAllows, UnreachedError } from './busy-save';
 import { accountStanding, listAccounts } from './held-account';
 import { keepWrite, SupersededError, type HeldWrite, type WriteField } from './save-when-allowed';
 import { trackerCallFailed } from './tracker-failure';
+import { bearerNow, firstBearer } from './try-bearer';
 import { dropWords } from './drop-copy';
 import type { ShowName } from './show-name';
 
@@ -37,8 +37,9 @@ export interface PushWatchedDeps {
 		fields?: readonly WriteField[]
 	) => Promise<T>;
 	/** Tell the user `provider` did not take the write, and why; `bearer`
-	 *  is the one the write was sent with. */
-	reportFailure?: (provider: Provider, error: unknown, bearer: string) => void;
+	 *  is the one the write was sent with, none when it was not sent for
+	 *  want of one. */
+	reportFailure?: (provider: Provider, error: unknown, bearer: string | null) => void;
 }
 
 /**
@@ -105,10 +106,12 @@ export async function pushWatchedToTrackers(
 		deps.runWrite ?? ((_provider, _kitsuId, attempt) => attempt({ left: () => fields }));
 	await Promise.all(
 		deps.connected.map(async (provider) => {
-			const bearer = await deps.bearerFor(provider);
-			if (!bearer) return;
+			// Looked up as the write is made, and awaited by its first try:
+			// the write is started in its runner now, before any await
+			// (`try-bearer.ts`). None is for the runner to decide.
+			const first = firstBearer(deps, provider);
 			// The bearer the write last went with: a refusal is about it.
-			let sent = bearer;
+			let sent: string | null = null;
 			try {
 				await runWrite(
 					provider,
@@ -116,8 +119,11 @@ export async function pushWatchedToTrackers(
 					async (held) => {
 						// The bearer the account holds now: a held write waits
 						// long enough for its token to be refreshed meanwhile.
-						const now = (await deps.bearerFor(provider)) ?? bearer;
+						const now = await bearerNow(deps, provider, sent ?? (await first), held);
 						sent = now;
+						// A sign-in or an account change begun while the bearer
+						// was read: the try starts over once it has settled.
+						held.restartIfChanging?.();
 						// Only what no newer write of the show has covered, and
 						// never a completion without its episode (`keepWrite`).
 						const rest = keepWrite(body, fields, held.left());
@@ -140,9 +146,11 @@ export async function pushWatchedToTrackers(
 
 /**
  * Live-store wiring for the play surfaces: fan the just-watched
- * episode out to every connected tracker. Reads the connected
- * providers + their bearers off the account store and delegates to
- * the pure `pushWatchedToTrackers`. Best-effort — safe to `void`.
+ * episode out to every connected tracker, and to one whose sign-in or
+ * account change is under way from a user, which the write waits for.
+ * Reads those providers + their bearers off the account store
+ * (`write-targets.ts`) and delegates to the pure
+ * `pushWatchedToTrackers`. Best-effort — safe to `void`.
  *
  * A write whose connection dropped is tried again, its gaps adding up to a minute,
  * under a notice naming `show` and the episode, which says so in place
@@ -156,7 +164,9 @@ export async function syncWatchedToTrackers(
 	seriesFinished: boolean = false,
 	show?: ShowName
 ): Promise<void> {
-	const connected = accountStore.connected;
+	// Every connected tracker, and one whose sign-in or account change is
+	// under way from a user, which the save waits for (`write-targets.ts`).
+	const connected = writeTargets();
 	// The account each tracker is listed under, read before any await.
 	const listed = listAccounts(connected);
 	const ends: Partial<Record<Provider, WriteEnd>> = {};
@@ -166,7 +176,7 @@ export async function syncWatchedToTrackers(
 			connected,
 			// Refresh a near-expiry token before the write so a long-open
 			// session doesn't push progress with a stale bearer.
-			bearerFor: (provider) => freshBearerFor(provider),
+			bearerFor: (provider) => writeBearer(provider),
 			updateProgress: (provider, bearer, body) => {
 				attempted.add(provider);
 				return updateProgress(provider, bearer, body);

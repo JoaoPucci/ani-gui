@@ -27,16 +27,17 @@ function calledOff(error: unknown): boolean {
 
 /** Say that `call` to `provider`, sent with `bearer`, ended in `error`.
  *  Settles once the sign-in has taken a refusal, and never rejects: a
- *  refusal the sign-in could not take is said in the log. */
+ *  refusal the sign-in could not take is said in the log. A call not
+ *  sent for want of a bearer (`bearer` none) had nothing refused. */
 export async function trackerCallFailed(
 	provider: Provider,
 	call: TrackerCall,
 	error: unknown,
-	bearer: string
+	bearer: string | null
 ): Promise<void> {
 	if (calledOff(error)) return;
 	console.warn(failureNote(provider, error, call));
-	if (!isBearerRefused(error)) return;
+	if (bearer === null || !isBearerRefused(error)) return;
 	await bearerRefusedFor(provider, bearer).catch((e: unknown) => {
 		console.error(`account: the sign-in on ${provider} could not take a refused bearer:`, e);
 	});
