@@ -1709,7 +1709,9 @@
 				keepOffer(match.id, answer);
 				if (answer.episode_count !== null) setClickCap(entry.id, answer.episode_count, false);
 			},
-			play: () => resumeCard(entry, match),
+			// The resume settles its own throws and never rejects
+			// ($lib/history/start-resume).
+			play: () => void resumeCard(entry, match),
 			stillHeld: () =>
 				toastStore.push({
 					kind: 'info',

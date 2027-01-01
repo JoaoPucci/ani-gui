@@ -101,7 +101,11 @@ export function loaderAnimation(
 			if (current?.container === container || loading === container) return;
 			drop();
 			loading = container;
-			load(container)
+			// A load that fails is caught. What follows clears the pending
+			// load and keeps or takes down the player, and rejects only if a
+			// player's own teardown throws, which is left an unhandled
+			// rejection.
+			void load(container)
 				.catch(() => null)
 				.then((player) => {
 					if (loading === container) loading = null;

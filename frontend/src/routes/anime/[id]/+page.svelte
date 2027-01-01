@@ -624,8 +624,10 @@
 			isAired: () => !epAirState(n, airing).unaired,
 			beyondPlayable: () => beyondOffered(n, playableEpisodeCount, offered),
 			currentContext: () => (gone ? GONE : `${visit}:${navigationClaims.epoch}:${id ?? ''}`),
-			play: () => onPickEpisode(n),
-			recheckProvider: () => onRecheckEpisode(n),
+			// Both presses settle their own throws and never reject
+			// ($lib/play/settings-press).
+			play: () => void onPickEpisode(n),
+			recheckProvider: () => void onRecheckEpisode(n),
 			notifyStillUnaired: () =>
 				toastStore.push({ kind: 'info', message: m.detail_ep_unaired_still() }),
 			notifyFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
@@ -1025,7 +1027,9 @@
 				episodesPage = Math.max(1, p);
 				episodesError = describeError(thrown);
 			},
-			warm: (landed) => beyondReads.open(prefetchAdjacent(landed))
+			// The reads past the page settle their own throws and never
+			// reject ($lib/detail/beyond-reads).
+			warm: (landed) => void beyondReads.open(prefetchAdjacent(landed))
 		});
 	}
 
