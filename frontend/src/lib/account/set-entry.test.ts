@@ -6,6 +6,7 @@ import type { EntryView, ListEntry, ListStatus, Provider } from './types';
 
 import type { RunWrite, SetEntryDeps } from './set-entry';
 import { saveWhenTrackerAllows } from './busy-save';
+import { pushWatchedToTrackers } from './push-watched';
 import type { RemoveEntryDeps } from './set-entry';
 function fakeEntry(provider: Provider): ListEntry {
 	return {
@@ -503,6 +504,41 @@ describe('two writes of a show, the older slower to find its bearer', () => {
 			kitsu_id: 'kitsu-order-save',
 			status: 'completed',
 			progress: 12
+		});
+	});
+
+	it('sends an older save only the status a newer watched episode left it', async () => {
+		const { bearer, release } = slowBearer();
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const updateProgress = vi.fn(async () => null);
+		const save = setEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => bearer,
+				getEntry: async () => present,
+				setEntry,
+				runWrite: ledger
+			},
+			'kitsu-order-watched',
+			{ status: 'paused', statusChanged: true, progress: 3 }
+		);
+		await pushWatchedToTrackers(
+			{ connected: ['mal'], bearerFor: () => 'tok', updateProgress, runWrite: ledger },
+			'kitsu-order-watched',
+			4
+		);
+		release('tok');
+		expect(await save).toEqual({ written: 1, failed: 0 });
+		expect(updateProgress).toHaveBeenCalledWith('mal', 'tok', {
+			kitsu_id: 'kitsu-order-watched',
+			progress: 4
+		});
+		expect(setEntry).toHaveBeenCalledTimes(1);
+		expect(setEntry).toHaveBeenCalledWith('mal', 'tok', {
+			kitsu_id: 'kitsu-order-watched',
+			status: 'paused'
 		});
 	});
 
