@@ -140,7 +140,7 @@ export async function setEntryAcrossTrackers(
 					provider,
 					kitsuId,
 					async (held) => {
-						sent = await bearerNow(deps, provider, bearer);
+						sent = await bearerNow(deps, provider, bearer, held);
 						return sendSave(
 							deps,
 							{ provider, bearer: sent, kitsuId, held },
@@ -203,7 +203,7 @@ export async function removeEntryAcrossTrackers(
 			let sent: string | null = bearer;
 			try {
 				return await runWrite(provider, kitsuId, async (held) => {
-					sent = await bearerNow(deps, provider, bearer);
+					sent = await bearerNow(deps, provider, bearer, held);
 					return sendRemoval(deps, { provider, bearer: sent, kitsuId, held });
 				});
 			} catch (e) {

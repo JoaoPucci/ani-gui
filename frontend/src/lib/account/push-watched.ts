@@ -119,7 +119,7 @@ export async function pushWatchedToTrackers(
 					async (held) => {
 						// The bearer the account holds now: a held write waits
 						// long enough for its token to be refreshed meanwhile.
-						const now = await bearerNow(deps, provider, bearer);
+						const now = await bearerNow(deps, provider, bearer, held);
 						sent = now;
 						// A sign-in or an account change begun while the bearer
 						// was read: the try starts over once it has settled.

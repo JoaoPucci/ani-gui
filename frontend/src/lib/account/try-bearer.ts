@@ -6,9 +6,11 @@
 // fan-out, so both decide a write with no bearer the same way.
 
 import type { Provider } from './types';
+import { SupersededError, type HeldWrite } from './save-when-allowed';
 
 /** A try that found no bearer to send with, nor one the write started
- *  with: nothing was sent, and the write was not saved. */
+ *  with, its account still the user's: nothing was sent, and the write
+ *  was not saved. */
 export class NoBearerError extends Error {
 	constructor(readonly provider: Provider) {
 		super(`no bearer for ${provider}`);
@@ -16,14 +18,20 @@ export class NoBearerError extends Error {
 }
 
 /** The bearer `provider`'s account holds as a try starts, else the one
- *  the write `started` with; {@link NoBearerError} when there is
- *  neither. */
+ *  the write `started` with. With neither, the account is asked as the
+ *  try would ask it with one: a change begun meanwhile starts the try
+ *  over, and an account gone leaves nothing of the write, which ends
+ *  in `SupersededError`, unsent and unreported. Otherwise the try ends
+ *  in {@link NoBearerError}. */
 export async function bearerNow(
 	deps: { bearerFor: (provider: Provider) => string | null | Promise<string | null> },
 	provider: Provider,
-	started: string | null
+	started: string | null,
+	held: HeldWrite
 ): Promise<string> {
 	const now = (await deps.bearerFor(provider)) ?? started;
-	if (now === null) throw new NoBearerError(provider);
-	return now;
+	if (now !== null) return now;
+	held.restartIfChanging?.();
+	if (held.left().length === 0) throw new SupersededError();
+	throw new NoBearerError(provider);
 }
