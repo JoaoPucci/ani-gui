@@ -13,9 +13,9 @@
 import type { Provider } from './types';
 import { SupersededError, type HeldWrite } from './save-when-allowed';
 
-/** A try that found no bearer to send with, nor one the write started
- *  with, its account still the user's: nothing was sent, and the write
- *  was not saved. */
+/** A try that found no bearer to send with, nor one its last try went
+ *  with or its first lookup found, its account still the user's:
+ *  nothing was sent, and the write was not saved. */
 export class NoBearerError extends Error {
 	constructor(readonly provider: Provider) {
 		super(`no bearer for ${provider}`);
@@ -31,19 +31,19 @@ export function firstBearer(
 	return Promise.resolve(deps.bearerFor(provider)).catch(() => null);
 }
 
-/** The bearer `provider`'s account holds as a try starts, else the one
- *  the write `started` with. With neither, the account is asked as the
- *  try would ask it with one: a change begun meanwhile starts the try
- *  over, and an account gone leaves nothing of the write, which ends
- *  in `SupersededError`, unsent and unreported. Otherwise the try ends
- *  in {@link NoBearerError}. */
+/** The bearer `provider`'s account holds as a try starts, else the
+ *  `fallback`: the one its last try went with, or its first lookup's.
+ *  With neither, the account is asked as the try would ask it with one:
+ *  a change begun meanwhile starts the try over, and an account gone
+ *  leaves nothing of the write, which ends in `SupersededError`, unsent
+ *  and unreported. Otherwise the try ends in {@link NoBearerError}. */
 export async function bearerNow(
 	deps: { bearerFor: (provider: Provider) => string | null | Promise<string | null> },
 	provider: Provider,
-	started: string | null,
+	fallback: string | null,
 	held: HeldWrite
 ): Promise<string> {
-	const now = (await deps.bearerFor(provider)) ?? started;
+	const now = (await deps.bearerFor(provider)) ?? fallback;
 	if (now !== null) return now;
 	held.restartIfChanging?.();
 	if (held.left().length === 0) throw new SupersededError();
