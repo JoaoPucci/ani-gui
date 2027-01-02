@@ -5,6 +5,8 @@
 // Play will not open. Once the read lands, the episode Play goes to is
 // warmed. A read that fails is over, and the page warms as for a show
 // never watched.
+//
+// Every case runs with the video sources' switch off and on.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -189,22 +191,44 @@ const ROW: HistoryRowByKitsu = {
 	kitsu_id: ''
 };
 
-describe("the show page's warm while its first history read is out", () => {
-	it('warms nothing until the read lands, then the episode Play goes to', async () => {
-		open({ row: { ...ROW, kitsu_id: KITSU_ID } });
-		await readLandsLast();
-		await until(() => warmed.length > 0, 'a warm');
-		expect(warmed.filter((w) => w.readOut)).toEqual([]);
-		expect(warmed.map((w) => w.episode)).toEqual(['6']);
-	});
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 
-	it('warms episode 1 once a read that fails is over', async () => {
-		// A read that fails warms as for a show never watched, once it is
-		// over.
-		open('fails');
-		await readLandsLast();
-		await until(() => warmed.length > 0, 'a warm');
-		expect(warmed.filter((w) => w.readOut)).toEqual([]);
-		expect(warmed.map((w) => w.episode)).toEqual(['1']);
+/** The video sources' rollout switch in the state `on` names, for the
+ *  describe it is called in. */
+function switchedFor(on: boolean) {
+	let bridge: FlagsBridge['aniGui'] | null = null;
+	beforeEach(() => {
+		if (!on) return;
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
 	});
-});
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+}
+
+for (const on of [false, true]) {
+	describe(`the show page's warm while its first history read is out, with the switch ${on ? 'on' : 'off'}`, () => {
+		switchedFor(on);
+
+		it('warms nothing until the read lands, then the episode Play goes to', async () => {
+			open({ row: { ...ROW, kitsu_id: KITSU_ID } });
+			await readLandsLast();
+			await until(() => warmed.length > 0, 'a warm');
+			expect(warmed.filter((w) => w.readOut)).toEqual([]);
+			expect(warmed.map((w) => w.episode)).toEqual(['6']);
+		});
+
+		it('warms episode 1 once a read that fails is over', async () => {
+			// A read that fails warms as for a show never watched, once it is
+			// over.
+			open('fails');
+			await readLandsLast();
+			await until(() => warmed.length > 0, 'a warm');
+			expect(warmed.filter((w) => w.readOut)).toEqual([]);
+			expect(warmed.map((w) => w.episode)).toEqual(['1']);
+		});
+	});
+}

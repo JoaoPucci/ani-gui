@@ -4,6 +4,8 @@
 // film never watched then reads Watch, one watched to the end Watch
 // again, one left part-way Continue. A history read that fails reads
 // as none found, as a series' does: Watch.
+//
+// Every case runs with the video sources' switch off and on.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -145,33 +147,55 @@ async function heldThenReleased() {
 
 const ROW: HistoryRowByKitsu = { id: 'provider-9', ep_no: '1', title: TITLE, kitsu_id: KITSU_ID };
 
-describe("a film's Play while its history is read", () => {
-	it('reads a plain, busy Play, then Watch for a film never watched', async () => {
-		openFilm({ row: null });
-		await heldThenReleased();
-		await until(() => words() === m.detail_play_button_watch(), 'Watch');
-		expect(play()!.getAttribute('aria-busy')).toBeNull();
-	});
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 
-	it('reads a plain, busy Play, then Watch again for a film watched to the end', async () => {
-		openFilm({ row: ROW });
-		await heldThenReleased();
-		await until(() => words() === m.detail_play_button_watch_again(), 'Watch again');
-		expect(play()!.getAttribute('aria-busy')).toBeNull();
+/** The video sources' rollout switch in the state `on` names, for the
+ *  describe it is called in. */
+function switchedFor(on: boolean) {
+	let bridge: FlagsBridge['aniGui'] | null = null;
+	beforeEach(() => {
+		if (!on) return;
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
 	});
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+}
 
-	it('reads a plain, busy Play, then Continue for a film left part-way', async () => {
-		savePosition(KITSU_ID, 1, 2400, 6000);
-		openFilm({ row: ROW });
-		await heldThenReleased();
-		await until(() => words() === m.detail_play_button_continue(), 'Continue');
-		expect(play()!.getAttribute('aria-busy')).toBeNull();
-	});
+for (const on of [false, true]) {
+	describe(`a film's Play while its history is read, with the switch ${on ? 'on' : 'off'}`, () => {
+		switchedFor(on);
 
-	it('reads a plain, busy Play, then Watch when the history could not be read', async () => {
-		openFilm('fails');
-		await heldThenReleased();
-		await until(() => words() === m.detail_play_button_watch(), 'Watch');
-		expect(play()!.getAttribute('aria-busy')).toBeNull();
+		it('reads a plain, busy Play, then Watch for a film never watched', async () => {
+			openFilm({ row: null });
+			await heldThenReleased();
+			await until(() => words() === m.detail_play_button_watch(), 'Watch');
+			expect(play()!.getAttribute('aria-busy')).toBeNull();
+		});
+
+		it('reads a plain, busy Play, then Watch again for a film watched to the end', async () => {
+			openFilm({ row: ROW });
+			await heldThenReleased();
+			await until(() => words() === m.detail_play_button_watch_again(), 'Watch again');
+			expect(play()!.getAttribute('aria-busy')).toBeNull();
+		});
+
+		it('reads a plain, busy Play, then Continue for a film left part-way', async () => {
+			savePosition(KITSU_ID, 1, 2400, 6000);
+			openFilm({ row: ROW });
+			await heldThenReleased();
+			await until(() => words() === m.detail_play_button_continue(), 'Continue');
+			expect(play()!.getAttribute('aria-busy')).toBeNull();
+		});
+
+		it('reads a plain, busy Play, then Watch when the history could not be read', async () => {
+			openFilm('fails');
+			await heldThenReleased();
+			await until(() => words() === m.detail_play_button_watch(), 'Watch');
+			expect(play()!.getAttribute('aria-busy')).toBeNull();
+		});
 	});
-});
+}

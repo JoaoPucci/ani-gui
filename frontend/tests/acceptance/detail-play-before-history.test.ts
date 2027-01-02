@@ -7,6 +7,11 @@
 // fails lets the press go on as for a show never watched. A read still
 // out when the wait's bound has passed plays nothing, and says so: going
 // on would play episode 1 for someone part-way through the show.
+//
+// Every case runs with the video sources' switch off and on. The page
+// reads the switch, and with it on a press also checks its episode
+// against what the sources offer, so a change that let a switch-on
+// press go on before the read would pass a switch-off run.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -239,63 +244,89 @@ const row = (title: string, ep: string): HistoryRowByKitsu => ({
 	kitsu_id: KITSU_ID
 });
 
-describe('Play pressed before the first history read is in', () => {
-	it('goes on to episode 6 of a series watched to episode 5', async () => {
-		open({ film: false }, { row: row('A Series', '5') });
-		await pressWhileHistoryOut();
-		expect(playedBeforeRead).toBe(false);
-		expect(played()).toBe('6');
-		expect(askedBeforePlay()).toMatchObject({ last_watched: 5, left_part_way: false });
-	});
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
 
-	it('goes back to a film left part-way, asked as left part-way', async () => {
-		savePosition(KITSU_ID, 1, 2400, 6000);
-		open({ film: true }, { row: row('A Film', '1') });
-		await pressWhileHistoryOut();
-		expect(playedBeforeRead).toBe(false);
-		expect(played()).toBe('1');
-		expect(askedBeforePlay()).toMatchObject({ last_watched: 1, left_part_way: true });
-	});
-
-	it.each([
-		['a series', { film: false }],
-		['a film', { film: true }]
-	])('goes on as never watched when the read fails, for %s', async (_, show) => {
-		// What it goes on to is pinned as it is.
-		open(show, 'fails');
-		await pressWhileHistoryOut();
-		expect(played()).toBe('1');
-		expect(askedBeforePlay()).toMatchObject({ last_watched: null, left_part_way: false });
-	});
-});
-
-describe('Play pressed while the first history read never comes back', () => {
-	// The clock is faked from the mount, running on its own, so the case
-	// can step it past the wait's bound.
+/** The video sources' rollout switch in the state `on` names, for the
+ *  describe it is called in. */
+function switchedFor(on: boolean) {
+	let bridge: FlagsBridge['aniGui'] | null = null;
 	beforeEach(() => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		for (const t of toastStore.items) toastStore.dismiss(t.id);
+		if (!on) return;
+		const w = window as unknown as FlagsBridge;
+		bridge = w.aniGui;
+		w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
 	});
-	afterEach(() => vi.useRealTimers());
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+}
 
-	it.each([
-		['a series', { film: false }],
-		['a film', { film: true }]
-	])('plays nothing past the wait, and says so, for %s', async (_, show) => {
-		open(show, { row: show.film ? row('A Film', '1') : row('A Series', '5') });
-		await until(
-			() => play() !== null && !play()!.disabled && historyAsked,
-			'Play, the history asked'
-		);
-		play()!.click();
-		await until(() => play()!.disabled, 'Play held for the read');
-		await vi.advanceTimersByTimeAsync(16_000);
-		const noticed = () => toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
-		await until(() => played() !== null || noticed(), 'the press to end');
-		// Going on would open episode 1, as for a show never watched.
-		expect(played()).toBeNull();
-		expect(playedBeforeRead).toBe(false);
-		expect(noticed()).toBe(true);
-		expect(play()!.disabled).toBe(false);
+for (const on of [false, true]) {
+	const state = `with the switch ${on ? 'on' : 'off'}`;
+
+	describe(`Play pressed before the first history read is in, ${state}`, () => {
+		switchedFor(on);
+
+		it('goes on to episode 6 of a series watched to episode 5', async () => {
+			open({ film: false }, { row: row('A Series', '5') });
+			await pressWhileHistoryOut();
+			expect(playedBeforeRead).toBe(false);
+			expect(played()).toBe('6');
+			expect(askedBeforePlay()).toMatchObject({ last_watched: 5, left_part_way: false });
+		});
+
+		it('goes back to a film left part-way, asked as left part-way', async () => {
+			savePosition(KITSU_ID, 1, 2400, 6000);
+			open({ film: true }, { row: row('A Film', '1') });
+			await pressWhileHistoryOut();
+			expect(playedBeforeRead).toBe(false);
+			expect(played()).toBe('1');
+			expect(askedBeforePlay()).toMatchObject({ last_watched: 1, left_part_way: true });
+		});
+
+		it.each([
+			['a series', { film: false }],
+			['a film', { film: true }]
+		])('goes on as never watched when the read fails, for %s', async (_, show) => {
+			// What it goes on to is pinned as it is.
+			open(show, 'fails');
+			await pressWhileHistoryOut();
+			expect(played()).toBe('1');
+			expect(askedBeforePlay()).toMatchObject({ last_watched: null, left_part_way: false });
+		});
 	});
-});
+
+	describe(`Play pressed while the first history read never comes back, ${state}`, () => {
+		switchedFor(on);
+		// The clock is faked from the mount, running on its own, so the case
+		// can step it past the wait's bound.
+		beforeEach(() => {
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			for (const t of toastStore.items) toastStore.dismiss(t.id);
+		});
+		afterEach(() => vi.useRealTimers());
+
+		it.each([
+			['a series', { film: false }],
+			['a film', { film: true }]
+		])('plays nothing past the wait, and says so, for %s', async (_, show) => {
+			open(show, { row: show.film ? row('A Film', '1') : row('A Series', '5') });
+			await until(
+				() => play() !== null && !play()!.disabled && historyAsked,
+				'Play, the history asked'
+			);
+			play()!.click();
+			await until(() => play()!.disabled, 'Play held for the read');
+			await vi.advanceTimersByTimeAsync(16_000);
+			const noticed = () =>
+				toastStore.items.some((t) => t.message === m.detail_ep_recheck_failed());
+			await until(() => played() !== null || noticed(), 'the press to end');
+			// Going on would open episode 1, as for a show never watched.
+			expect(played()).toBeNull();
+			expect(playedBeforeRead).toBe(false);
+			expect(noticed()).toBe(true);
+			expect(play()!.disabled).toBe(false);
+		});
+	});
+}
