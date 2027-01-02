@@ -1706,8 +1706,9 @@ export interface DownloadArgs {
  *  stream. Not only tool output: the backend resolves the stream
  *  before either tool runs and reports that here too, and a range
  *  download adds a line per episode from the loop driving it. The
- *  renderer stores the latest line and the dock surfaces it under the
- *  active row. */
+ *  renderer stores the latest line; the dock shows its translation when
+ *  it is one of the backend's own reports, and nothing of a tool's
+ *  output. */
 export interface DownloadProgress {
 	line: string;
 }

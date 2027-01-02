@@ -65,8 +65,8 @@ export interface DownloadItem {
 	progressStatus: ProgressStatus | null;
 	/** The download's speed in bytes a second, from the backend's
 	 *  latest `status.download.rate` report; null until the first. A
-	 *  rate report leaves the progress line the dock shows as it was,
-	 *  but for the still-looking report, which it ends. */
+	 *  rate report leaves the report the dock shows as it was, but for
+	 *  the still-looking report, which it ends. */
 	speed: number | null;
 	/** The episodes a range skipped as no source has them, in the order
 	 *  it reported them. */
@@ -136,9 +136,10 @@ export function terminalReport(status: ProgressStatus | null): ProgressStatus | 
 }
 
 /** Recognize a backend progress report. Returns null for tool output
- *  and for `status.download.*` names this build does not know — an
- *  older frontend against a newer backend then shows the raw line,
- *  which is still true, rather than nothing. */
+ *  and for `status.download.*` names this build does not know: an
+ *  older frontend against a newer backend shows no report for such a
+ *  line, rather than the line itself, which is not in the user's
+ *  language. */
 export function parseProgressStatus(line: string): ProgressStatus | null {
 	const prefix = 'status.download.';
 	if (!line.startsWith(prefix)) return null;
@@ -254,7 +255,7 @@ class DownloadStore {
 
 	setProgress(id: string, line: string) {
 		// The backend's speed report, once a second while a tool runs:
-		// it updates the speed, and the line the dock shows stays, but
+		// it updates the speed, and the report the dock shows stays, but
 		// for the still-looking report below.
 		const speed = parseRateReport(line);
 		if (speed !== null) {
