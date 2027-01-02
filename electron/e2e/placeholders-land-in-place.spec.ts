@@ -991,8 +991,11 @@ for (const c of CASES) {
 					).toEqual([]);
 					if (c.then.undrawn) await expectUndrawn(page, c.then.undrawn);
 					if (title !== null) expect(await titleTop(page), 'the title, between').toBe(title);
-					held.release(1);
 				}
+				// The second stage is let through whether or not it was walked:
+				// a read of it the page makes later is then waited for like any
+				// other, not held out of sight at the gate.
+				held.release(1);
 				await landed.waitFor();
 				await atRest(page, reads, held, 'the page once the read lands');
 				if (c.scrollArrives) {
