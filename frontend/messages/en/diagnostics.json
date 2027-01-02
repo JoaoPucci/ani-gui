@@ -106,7 +106,7 @@
 	"tips_col_window": "Window",
 	"tips_col_seen": "Seen",
 	"tips_col_show": "Preview",
-	"tips_kind_single": "One highlight",
+	"tips_kind_highlight": "One highlight",
 	"tips_kind_sequence": "Short sequence",
 	"tips_kind_entry": "Entry point",
 	"tips_cancel": "Cancel",

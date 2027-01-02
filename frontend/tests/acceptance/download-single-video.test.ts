@@ -96,14 +96,14 @@ describe('a download of a show of one video in the downloads panel', () => {
 		expect(row!.querySelector('.dl-row-title')?.textContent).toBe('A Film');
 		expect(row!.querySelector('.dl-row-ep')).toBeNull();
 		expect(row!.querySelector('.dl-row-text')?.textContent).not.toContain(
-			m.download_dock_ep_label_single({ episode: '1' })
+			m.download_dock_ep_label_one({ episode: '1' })
 		);
 
 		bar = mount(DownloadBar, { target });
 		flushSync();
 		const strip = target.querySelector('.dl-bar');
 		expect(strip?.textContent).toContain('A Film');
-		expect(strip?.textContent).not.toContain(m.download_bar_ep_label_single({ episode: '1' }));
+		expect(strip?.textContent).not.toContain(m.download_bar_ep_label_one({ episode: '1' }));
 	});
 
 	it('keeps "Ep N" for a download of an episode', async () => {
@@ -111,12 +111,12 @@ describe('a download of a show of one video in the downloads panel', () => {
 		await settle();
 		const pop = openDock();
 		expect(pop.querySelector('li.dl-row .dl-row-ep')?.textContent).toBe(
-			m.download_dock_ep_label_single({ episode: '1' })
+			m.download_dock_ep_label_one({ episode: '1' })
 		);
 		bar = mount(DownloadBar, { target });
 		flushSync();
 		expect(target.querySelector('.dl-bar')?.textContent).toContain(
-			m.download_bar_ep_label_single({ episode: '1' })
+			m.download_bar_ep_label_one({ episode: '1' })
 		);
 	});
 });

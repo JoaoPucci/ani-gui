@@ -49,7 +49,7 @@
 			case 'video':
 				return null;
 			case 'single':
-				return m.download_dock_ep_label_single({ episode: ep.episode });
+				return m.download_dock_ep_label_one({ episode: ep.episode });
 			case 'range-progress':
 				return m.download_dock_ep_label_range_progress({ current: ep.currentEp, total: ep.total });
 			case 'range-place':
@@ -144,7 +144,7 @@
 		// affordances accumulate.
 		const ok =
 			typeof window !== 'undefined'
-				? window.confirm(m.download_bar_cancel_confirm_single({ title: item.title }))
+				? window.confirm(m.download_bar_cancel_confirm_one({ title: item.title }))
 				: true;
 		if (ok) downloadStore.cancel(item.id);
 	}

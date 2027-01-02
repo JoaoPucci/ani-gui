@@ -106,7 +106,7 @@
 	"tips_col_window": "Срок",
 	"tips_col_seen": "Просмотрена",
 	"tips_col_show": "Показ",
-	"tips_kind_single": "Одно выделение",
+	"tips_kind_highlight": "Одно выделение",
 	"tips_kind_sequence": "Несколько шагов",
 	"tips_kind_entry": "Точка входа",
 	"tips_cancel": "Отменить",

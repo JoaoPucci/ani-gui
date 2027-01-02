@@ -158,7 +158,7 @@ describe('the Debug page’s feature tips', () => {
 		useTips();
 		app = mount(DiagnosticsPage, { target });
 		await until(() => row('watch-order') !== null, 'the list');
-		expect(row('watch-order')!.textContent).toContain(m.diagnostics_tips_kind_single());
+		expect(row('watch-order')!.textContent).toContain(m.diagnostics_tips_kind_highlight());
 		expect(row('watch-order')!.textContent).toContain(
 			m.diagnostics_tips_offered({ opens: '0.19.0', ends: '0.21.0' })
 		);

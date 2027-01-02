@@ -38,7 +38,7 @@
 		// pre-existing miss; this surface ships its translations).
 		const msg =
 			count === 1
-				? m.download_bar_cancel_confirm_single({ title: active[0].title })
+				? m.download_bar_cancel_confirm_one({ title: active[0].title })
 				: m.download_bar_cancel_confirm_multi({ count });
 		const ok = typeof window !== 'undefined' ? window.confirm(msg) : true;
 		if (!ok) return;
@@ -66,7 +66,7 @@
 				<span class="dl-bar-title">{label.title}</span>
 				<span class="dl-bar-sep" aria-hidden="true">·</span>
 				<span class="dl-bar-suffix">
-					{m.download_bar_ep_label_single({ episode: label.episode })}
+					{m.download_bar_ep_label_one({ episode: label.episode })}
 				</span>
 			{:else if label?.kind === 'single-range-progress'}
 				<span class="dl-bar-title">{label.title}</span>

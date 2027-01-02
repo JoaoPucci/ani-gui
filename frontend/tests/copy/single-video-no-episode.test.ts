@@ -29,10 +29,9 @@
 //
 // Which messages. A message's name is its file's name, an underscore
 // and its key (docs/i18n.md), and the rule reads every name ending in
-// `_single`, except the few where the suffix means something else
-// (`OTHER_SINGLE`). Not covered: a message for a show of one video
-// that is not named `*_single`, and a word for an episode none of the
-// lists below holds.
+// `_single`, a suffix the catalogues keep for that copy. Not covered:
+// a message for a show of one video that is not named `*_single`, and
+// a word for an episode none of the lists below holds.
 //
 // Reads the namespace sources as data, like the other copy pins here,
 // and the locales from the project's own settings.
@@ -55,14 +54,6 @@ const EPISODE: Record<string, RegExp> = {
 	'es-419': word(`${ENGLISH}|episodios?`),
 	'pt-BR': word(`${ENGLISH}|episódios?`),
 	ru: word(`${ENGLISH}|эпизод\\p{L}*|эп|сери(я|и|ю|ей|й|ям|ями|ях)`)
-};
-
-/** Messages named `*_single` that are not the copy for a show of one
- *  video. */
-const OTHER_SINGLE: Record<string, string> = {
-	download_bar_ep_label_single: 'a download of one episode, beside a range of them',
-	download_dock_ep_label_single: 'a download of one episode, beside a range of them',
-	diagnostics_tips_kind_single: 'an onboarding tip shown on its own'
 };
 
 /** Messages that name an episode in English and leave the word out in
@@ -120,13 +111,9 @@ describe('a show of one video is not called an episode', () => {
 		expect(Object.keys(EPISODE).sort()).toEqual([...LOCALES].sort());
 	});
 
-	it('keeps its exceptions to messages that are there', () => {
-		for (const name of Object.keys(OTHER_SINGLE)) expect(english.has(name), name).toBe(true);
-	});
-
 	it.each(LOCALES)('in %s, no message for one video names an episode', (locale) => {
 		const found = [...catalogue(locale)]
-			.filter(([name]) => name.endsWith('_single') && !(name in OTHER_SINGLE))
+			.filter(([name]) => name.endsWith('_single'))
 			.filter(([, said]) => namesAnEpisode(locale, said))
 			.map(([name, said]) => `${name}: ${said.join(' | ')}`);
 		expect(found).toEqual([]);
