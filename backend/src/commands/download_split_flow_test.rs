@@ -124,12 +124,15 @@ enum Ff {
     /// Writes part of its output, marks `stage`, and waits for
     /// `release`.
     Waits,
+    /// Writes nothing and exits cleanly.
+    WritesNothing,
 }
 
 fn ff_body(step: Ff, what: &str, s: &Signals) -> String {
     match step {
         Ff::Writes => format!("printf {what} > \"$last\"\nexit 0"),
         Ff::Fails => "printf partial > \"$last\"\nexit 1".into(),
+        Ff::WritesNothing => "exit 0".into(),
         Ff::Waits => format!(
             "printf {what} > \"$last\"\ntouch {stage}\nwhile [ ! -e {release} ]; do sleep 0.02; done\nexit 0",
             stage = sh_quote(&s.stage),
@@ -608,6 +611,21 @@ async fn a_join_that_fails_after_a_relayed_run_falls_back_through_the_relay() {
     let run = relayed_fallback(&case).await;
     assert_eq!(case.joins().len(), 1);
     assert!(run.iter().any(|a| a == RELAY), "through the relay: {run:?}");
+}
+
+#[tokio::test]
+async fn a_join_that_writes_nothing_after_a_relayed_run_falls_back_through_the_relay() {
+    // A join that exits cleanly having written nothing failed as one
+    // that exited non-zero did: the fallback takes the download over,
+    // with the parts gone first, and reads through the relay, since the
+    // run it followed fetched both parts.
+    let case = Case::new(&[Yt::Both], Ff::WritesNothing, Ff::Writes);
+    let run = relayed_fallback(&case).await;
+    assert_eq!(case.joins().len(), 1);
+    let seen = case.seen_at_fallback();
+    assert!(!holds_a_part(&seen), "the parts went first: {seen}");
+    assert!(run.iter().any(|a| a == RELAY), "through the relay: {run:?}");
+    assert_eq!(visible(case.dest.path()), vec![format!("{STEM}.mp4")]);
 }
 
 /// A pacing whose playback flag the case flips, polled often.
