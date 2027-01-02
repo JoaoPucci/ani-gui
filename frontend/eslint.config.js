@@ -214,6 +214,35 @@ export default ts.config(
 		}
 	},
 	{
+		// A promise nobody holds rejects unhandled: whatever the flow
+		// meant to do after the failure (let an overlay go, clear a busy
+		// flag, say what went wrong) never happens. App code awaits a
+		// promise, settles it with a rejection handler, or discards it
+		// with an explicit `void`, which these rules accept by design
+		// (`ignoreVoid`, on by default). A `void` is meant to stand on a
+		// promise that settles itself, through $lib/settle-on-throw or a
+		// catch of its own; the rules cannot tell whether it does, and
+		// review checks that, not the linter. Not seen: a function a
+		// Svelte template hands over, to an element's event or to a
+		// component's prop, whatever the prop's type (`onclick={save}`,
+		// `onclick={() => save()}`, an `async` handler), since
+		// no-misused-promises does not read template attributes. A
+		// promise dropped inside a handler's block body
+		// (`onclick={() => { save(); }}`) is seen, by
+		// no-floating-promises. Test files (`*.test.ts`, `*.spec.ts`)
+		// are left out. Typed linting is on for .svelte files above; it
+		// is turned on here for .ts modules.
+		files: ['src/**/*.ts', 'src/**/*.svelte'],
+		ignores: ['src/**/*.test.ts', 'src/**/*.spec.ts'],
+		languageOptions: {
+			parserOptions: { projectService: true }
+		},
+		rules: {
+			'@typescript-eslint/no-floating-promises': 'error',
+			'@typescript-eslint/no-misused-promises': 'error'
+		}
+	},
+	{
 		// `src/lib/paraglide/` is the typed-TS output of the Paraglide
 		// compiler — it ships with `/* eslint-disable */` headers
 		// per file but recent eslint flags those as unused-disable

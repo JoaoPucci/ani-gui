@@ -73,6 +73,7 @@ import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 
 import { ruleMessages } from './rule-messages';
+import { untyped } from './untyped';
 
 const FRONTEND = fileURLToPath(new URL('../..', import.meta.url));
 const SRC = join(FRONTEND, 'src');
@@ -450,8 +451,9 @@ describe('reduced motion: script', () => {
 	];
 
 	// One ESLint for every case: building one per case reloads the
-	// project's config and every plugin it names each time.
-	const eslint = new ESLint({ cwd: FRONTEND });
+	// project's config and every plugin it names each time. A fixture
+	// is linted with no TypeScript program behind it (./untyped).
+	const eslint = new ESLint({ cwd: FRONTEND, overrideConfig: untyped });
 
 	async function lint(code: string, filePath: string): Promise<string[]> {
 		const [result] = await eslint.lintText(code, { filePath });

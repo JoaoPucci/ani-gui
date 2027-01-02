@@ -2006,7 +2006,9 @@
 				comeBackWith();
 				void switchToEpisode(n);
 			},
-			recheckProvider: () => onRecheckEpisode(n),
+			// The press settles its own throws and never rejects
+			// ($lib/play/settings-press).
+			recheckProvider: () => void onRecheckEpisode(n),
 			notifyStillUnaired: () =>
 				toastStore.push({ kind: 'info', message: m.detail_ep_unaired_still() }),
 			notifyFailed: () => toastStore.push({ kind: 'error', message: m.detail_ep_recheck_failed() })
