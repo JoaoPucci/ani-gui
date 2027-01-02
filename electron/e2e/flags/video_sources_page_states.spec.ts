@@ -10,20 +10,23 @@
  *
  * With the switch on:
  * - the show page draws one "1–2" tile for the file, and the hole as an
- *   episode that cannot be played right now, with "Check again";
+ *   episode that cannot be played right now, with "Check again", which
+ *   a click checks again, the page staying put to say it still cannot;
  * - search keeps 9102 where it stands, marked "No video", its poster
  *   stepped back and the larger one hover shows kept away, and so do the
  *   search box's live results;
  * - the Continue card names episode 5, dimmed, "Can't be played right
  *   now" (episode 4 was watched), and the show page's Play names it too,
  *   marked the same way;
- * - the show page's download window reaches episode 10, past the hole;
+ * - the show page's download window reaches episode 10, past the hole,
+ *   and the player's All, on episode 3, as far;
  * - the player opened on a dub play the self-check caught shows the slip
  *   under the player, and "Look for the dub" ends on the subtitles when
  *   no source has a dub;
  * - the player's own episode row draws the hole as held too, and a click
  *   on it checks again and says the episode still cannot be played.
- * With it off every page draws as released.
+ * With it off every page draws as released, and the player's All goes as
+ * far as the show page's there too.
  *
  * The pages' requests are stubbed, the steps route excepted, which is the
  * backend's own. No play reaches a site: the play stream is answered
@@ -373,9 +376,39 @@ for (const on of [false, true]) {
 				await expect(play).toContainText("Can't be played right now");
 				await expect(play).toContainText('Check again');
 			} else {
-				await expect(play).toContainText('Episode 4', { timeout: 30_000 });
-				await expect(play).not.toContainText("Can't be played right now");
+				// Four was watched, the last the count holds: Play replays it,
+				// and says nothing else.
+				await expect(play).toHaveText(/^▸\s*Replay · Episode 4$/, { timeout: 30_000 });
 			}
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: a click on the show page's held tile checks again and stays put`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			await showPage(page);
+			// On, the hole at 5; off, past the count of 4.
+			const held = tile(page, 5);
+			await expect(held).toContainText(on ? "Can't be played right now" : 'Not listed yet', {
+				timeout: 30_000
+			});
+			await held.click();
+			// The check again finds it as held as before: the notice says
+			// so, and the page stays on the show.
+			await expect(
+				page
+					.getByText(
+						on
+							? "Episode 5 still can't be played. Try again later."
+							: 'Still not in the streaming catalogue.'
+					)
+					.first()
+			).toBeVisible({ timeout: 30_000 });
+			await expect(page).toHaveURL(new RegExp(`/anime/${SHOW_ID}([?#]|$)`));
+			await expect(held).toContainText(on ? "Can't be played right now" : 'Not listed yet');
 		} finally {
 			await stopApp(app);
 		}
@@ -391,6 +424,44 @@ for (const on of [false, true]) {
 			// across the hole skips it. Off: the window ends at the count.
 			await expect(page.locator('#dl-confirm-title')).toBeVisible({ timeout: 30_000 });
 			await expect(page.getByText(on ? 'all 10 episodes' : 'all 4 episodes')).toBeVisible();
+		} finally {
+			await stopApp(app);
+		}
+	});
+
+	test(`${FLAG} ${state}: the player's download offers All as far as the show page's`, async () => {
+		test.setTimeout(120_000);
+		const { app, page } = await launch(on);
+		try {
+			// The two pages share the rule ($lib/download/download-top), and
+			// episode 3 playing, below either count, raises neither.
+			const dialog = page.locator('[role="dialog"][aria-labelledby="dl-confirm-title"]');
+			const allCount = dialog
+				.locator('button.dl-mode-btn', { hasText: 'All' })
+				.locator('.dl-mode-num');
+			await showPage(page);
+			await page.locator('.actions button.btn-outline').first().click();
+			const eyebrow = dialog.locator('.dl-eyebrow-value');
+			await expect(eyebrow).toHaveText(on ? 'all 10 episodes' : 'all 4 episodes', {
+				timeout: 30_000
+			});
+			await expect(allCount).toHaveText(on ? '10' : '4');
+			const shown = (await allCount.textContent())?.trim() ?? '';
+			await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+			await expect(dialog).toHaveCount(0);
+
+			await follow(page, `/play/${SHOW_ID}?session=s-dub&episode=3&kind=mp4`);
+			await expect(page.locator('.now-playing')).toBeVisible({ timeout: 30_000 });
+			await page.locator('button[aria-label="More actions"]').click();
+			await page
+				.locator('#np-more-menu')
+				.getByRole('menuitem', { name: 'Download', exact: true })
+				.click({ timeout: 30_000 });
+			// It opens on the episode playing; All names its count once the
+			// player's check is in.
+			await expect(allCount).toHaveText(shown, { timeout: 30_000 });
+			await dialog.locator('button.dl-mode-btn', { hasText: 'All' }).click();
+			await expect(eyebrow).toHaveText(`all ${shown} episodes`);
 		} finally {
 			await stopApp(app);
 		}
@@ -477,7 +548,9 @@ for (const on of [false, true]) {
 					? "Can't be played right now. Click to check again."
 					: 'Not in the streaming catalogue yet. Click to check again.'
 			);
-			await expect(held).toContainText(on ? "Can't be played right now" : 'Not listed yet');
+			// The card says it in one word with the switch on; its tooltip,
+			// above, keeps the sentence.
+			await expect(held).toContainText(on ? 'Unavailable' : 'Not listed yet');
 			await held.click();
 			// The check again finds it as held as before: the notice says so
 			// (drawn, and again for a screen reader), and the player stays

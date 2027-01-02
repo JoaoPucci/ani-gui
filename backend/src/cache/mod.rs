@@ -15,6 +15,7 @@
 //! `$XDG_CACHE_HOME/ani-gui/images/<hash[0..2]>/<hash>.<ext>`.
 
 pub mod as_of;
+pub mod clear;
 pub mod db;
 pub mod families;
 mod played_marks;

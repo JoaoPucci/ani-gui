@@ -7,7 +7,7 @@
 // inside the CRAP gate's per-file bar.
 
 import type { Provider } from './types';
-import { startCountdown } from './busy-countdown';
+import { secondsLeft, startCountdown } from './busy-countdown';
 import { toastStore } from '$lib/toasts/store.svelte';
 import { m } from '$lib/paraglide/messages';
 
@@ -45,26 +45,42 @@ export function monotonic(): number {
 
 /** The toast shown while a write to `provider` waits `seconds`, after
  *  `refusedBy` refused it — the tracker the refusal named, when it named
- *  one, which may be another than the write's. It counts the wait down
- *  in place, read from one deadline on the wait's clock, and then says
- *  the save is going; it stays up until taken down — by the write it is
- *  about, a newer write, or the user — and its timer stops whenever it
- *  leaves. Returns its id. */
+ *  one, which may be another than the write's: `noticeBusyUntil`, with
+ *  the wait ending `seconds` from now. Returns its id. */
 export function noticeBusy(
 	provider: Provider,
 	seconds: number,
 	refusedBy: Provider | null = null
 ): string {
+	return noticeBusyUntil(provider, monotonic() + seconds * 1000, refusedBy);
+}
+
+/** The toast shown while a write to `provider` waits until `deadlineMs`
+ *  on the wait's clock, after `refusedBy` refused it. It counts the time
+ *  left down in place, read from that deadline — so one put up again
+ *  part-way through a wait shows what is left of it — and then says the
+ *  save is going; it stays up until taken down — by the write it is
+ *  about, a newer write, or the user — and its timer stops whenever it
+ *  leaves, when `onClose` is called. Returns its id. */
+export function noticeBusyUntil(
+	provider: Provider,
+	deadlineMs: number,
+	refusedBy: Provider | null = null,
+	onClose?: () => void
+): string {
 	let stop: (() => void) | null = null;
 	const id = toastStore.push({
 		kind: 'info',
-		message: busyText(provider, seconds, refusedBy),
+		message: busyText(provider, secondsLeft(deadlineMs, monotonic()), refusedBy),
 		duration: null,
-		onClose: () => stop?.()
+		onClose: () => {
+			stop?.();
+			onClose?.();
+		}
 	});
 	// The wait's own clock, so the notice says the save is going when it
 	// does.
-	stop = startCountdown(monotonic() + seconds * 1000, {
+	stop = startCountdown(deadlineMs, {
 		now: monotonic,
 		after,
 		// The number changes on screen each second without being read out;
@@ -75,9 +91,16 @@ export function noticeBusy(
 }
 
 /** The notice shown, pinned, while a write whose connection dropped is
- *  tried again, saying `text`, and announcing `spoken`. Returns its id. */
-export function noticeRetrying(text: string, spoken: string = text): string {
-	return toastStore.push({ kind: 'warning', message: text, announcement: spoken, duration: null });
+ *  tried again, saying `text`, announcing `spoken`, and calling
+ *  `onClose` when it leaves the stack. Returns its id. */
+export function noticeRetrying(text: string, spoken: string = text, onClose?: () => void): string {
+	return toastStore.push({
+		kind: 'warning',
+		message: text,
+		announcement: spoken,
+		duration: null,
+		onClose
+	});
 }
 
 /** Say `text`, that a write could not be saved, in notice `id` where it

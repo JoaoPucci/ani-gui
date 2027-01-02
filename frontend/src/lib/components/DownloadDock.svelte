@@ -22,6 +22,7 @@
 	import { formatSpeed, totalSpeed } from '$lib/download/speed';
 	import { audioLabel } from '$lib/download/audio-label';
 	import { dockLabel } from '$lib/download/dock-label';
+	import { episodeLabel, type EpisodeLabel } from '$lib/download/episode-label';
 	import {
 		focusAfter,
 		focusFirstItem,
@@ -40,6 +41,28 @@
 	const speed = $derived(totalSpeed(itemsView));
 	const unseenCount = $derived(downloadStore.unseenCount);
 	const triggerLabel = $derived(dockLabel(downloadStore.active, unseenCount));
+
+	/** A row's episode label, in the form $lib/download/episode-label
+	 *  picks; a show of one video names none. */
+	function epText(ep: EpisodeLabel): string | null {
+		switch (ep.kind) {
+			case 'video':
+				return null;
+			case 'single':
+				return m.download_dock_ep_label_single({ episode: ep.episode });
+			case 'range-progress':
+				return m.download_dock_ep_label_range_progress({ current: ep.currentEp, total: ep.total });
+			case 'range-place':
+				return m.download_dock_ep_label_range_place({
+					episode: ep.episode,
+					position: ep.position,
+					total: ep.total
+				});
+			case 'range-static':
+				return m.download_dock_ep_label_range_static({ episode: ep.episode });
+		}
+	}
+
 	// Hide the dock entirely when there are no downloads — the icon
 	// only earns space in the topbar when there's something to surface.
 	// Slide transition animates the inline-size, so the topbar's search
@@ -201,16 +224,7 @@
 					     their actions. -->
 					<ul class="dl-dock-list" role="none">
 						{#each itemsView as item (item.id)}
-							{@const epLabel = item.single
-								? null
-								: item.rangeTotal && item.currentEp != null
-									? m.download_dock_ep_label_range_progress({
-											current: item.currentEp,
-											total: item.rangeTotal
-										})
-									: item.rangeTotal
-										? m.download_dock_ep_label_range_static({ episode: item.episode })
-										: m.download_dock_ep_label_single({ episode: item.episode })}
+							{@const epLabel = epText(episodeLabel(item))}
 							<!-- Each action is described by its row: the title and
 							     episode, where the download stands
 							     ($lib/download/row-state), then the report a
@@ -470,7 +484,14 @@
 		position: absolute;
 		inset-block-start: calc(100% + var(--space-2));
 		inset-inline-end: 0;
-		inline-size: 24rem;
+		/* Wide enough that the widest episode label a show of 1100
+		   episodes gives a row, a range from a later episode ("Ep 1098
+		   (1090 of 1092)"), leaves more than 32px of the title on show
+		   in every locale, in the faces the app ships, with wider letter
+		   spacing and a list long enough to scroll (its scrollbar takes
+		   from every row). The tightest is Russian, at 44px; 28rem left
+		   it 28px (electron/e2e/download-dock-rows.spec.ts). */
+		inline-size: 29rem;
 		max-block-size: 28rem;
 		overflow-x: hidden;
 		overflow-y: auto;

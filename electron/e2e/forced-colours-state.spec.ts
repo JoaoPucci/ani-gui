@@ -53,7 +53,8 @@
  * computes for every element that opts out, with what it holds, since
  * opting out is inherited: each colour it paints is a system colour,
  * whichever rule paints it. Whether keyboard focus shows in this theme
- * is not checked here (focus-rings.spec.ts). Every API request is
+ * is not checked here (app-pages-focus-rings.spec.ts and the other
+ * focus-ring walks). Every API request is
  * stubbed, but for the player test's play and stream (see
  * real-play.ts).
  */

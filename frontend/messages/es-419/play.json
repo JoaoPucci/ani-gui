@@ -46,6 +46,7 @@
 	"now_playing_episode_label": "Episodio {episode}",
 	"now_playing_episodes_label": "Episodios {range}",
 	"now_playing_single_label": "Reproduciendo",
+	"episode_held_short": "No disponible",
 	"episode_nav_aria_label": "Navegación de episodios",
 	"episode_nav_previous_aria_label": "Episodio anterior",
 	"episode_nav_next_aria_label": "Episodio siguiente",

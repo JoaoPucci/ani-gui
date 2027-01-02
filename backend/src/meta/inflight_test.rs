@@ -114,3 +114,37 @@ fn a_finished_run_leaves_the_next_run_of_its_key_in_place() {
         "the newer run's entry is still there"
     );
 }
+
+/// A caller joining another key takes the answer of a lookup running
+/// under it, while a lookup it leads under its own key is not joined
+/// by callers of the other key: the sharing runs one way. On a paused
+/// clock, so the second caller comes while the first's lookup is out
+/// however loaded the machine is.
+#[tokio::test(start_paused = true)]
+async fn a_joining_caller_takes_the_others_answer_but_is_not_waited_on() {
+    let shared = Inflight::<u32>::default();
+    let runs = Arc::new(AtomicUsize::new(0));
+    let (page, retry) = tokio::join!(shared.run("page".into(), || counted(&runs, 50, 7)), async {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        shared
+            .run_joining(Some("page"), "retry".into(), || counted(&runs, 50, 8))
+            .await
+    },);
+    assert_eq!(
+        (page, retry),
+        (7, 7),
+        "the joining caller took the page's answer"
+    );
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+
+    let runs = Arc::new(AtomicUsize::new(0));
+    let (retry, page) = tokio::join!(
+        shared.run_joining(Some("page"), "retry".into(), || counted(&runs, 50, 8)),
+        async {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            shared.run("page".into(), || counted(&runs, 50, 7)).await
+        },
+    );
+    assert_eq!((retry, page), (8, 7), "the page ran its own lookup");
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+}

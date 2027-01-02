@@ -7,6 +7,7 @@ fn hint(language: &str, others: &[&str]) -> AudioHint {
     AudioHint {
         language: language.into(),
         others: others.iter().map(|o| (*o).to_string()).collect(),
+        covers_all: true,
     }
 }
 
@@ -33,9 +34,76 @@ fn ffmpeg_discards_every_other_language() {
 }
 
 #[test]
+fn ffmpeg_tags_the_kept_audio_with_its_three_letter_code() {
+    assert_eq!(
+        ffmpeg_language_tag(Some(&hint("en", &["ja"]))),
+        ["-metadata:s:a:0", "language=eng"]
+    );
+    assert_eq!(
+        ffmpeg_language_tag(Some(&hint("ja", &["en"]))),
+        ["-metadata:s:a:0", "language=jpn"]
+    );
+}
+
+#[test]
+fn the_tag_is_the_terminological_code() {
+    // ISO/IEC 14496-12 writes an mp4 track's language in ISO 639-2/T;
+    // the table lists a language's bibliographic code first.
+    for (language, code) in [
+        ("de", "deu"),
+        ("fr", "fra"),
+        ("zh", "zho"),
+        ("ro", "ron"),
+        ("ms", "msa"),
+        // Filipino's row also holds Tagalog, a language of its own: each
+        // keeps its own code, so Tagalog is never tagged Filipino.
+        ("fil", "fil"),
+        ("tgl", "tgl"),
+        ("TGL", "tgl"),
+        ("he", "heb"),
+    ] {
+        assert_eq!(
+            ffmpeg_language_tag(Some(&hint(language, &[]))),
+            ["-metadata:s:a:0".to_string(), format!("language={code}")],
+            "{language}"
+        );
+    }
+}
+
+#[test]
+fn the_tag_reads_the_primary_subtag_in_any_casing_or_length() {
+    for language in ["pt-BR", "PT", "por", "POR-br"] {
+        assert_eq!(
+            ffmpeg_language_tag(Some(&hint(language, &[]))),
+            ["-metadata:s:a:0", "language=por"],
+            "{language}"
+        );
+    }
+}
+
+#[test]
+fn no_tag_without_a_hint_or_a_known_language() {
+    assert!(ffmpeg_language_tag(None).is_empty());
+    for language in ["xx", "und", "zxx", "qaa", "en1"] {
+        assert!(
+            ffmpeg_language_tag(Some(&hint(language, &[]))).is_empty(),
+            "{language}"
+        );
+    }
+}
+
+#[test]
+fn no_tag_when_a_rendition_out_of_the_discards_reach_could_be_kept() {
+    let mut uncovered = hint("en", &["ja"]);
+    uncovered.covers_all = false;
+    assert!(ffmpeg_language_tag(Some(&uncovered)).is_empty());
+}
+
+#[test]
 fn no_hint_is_no_arguments() {
     assert!(ytdlp_format(None).is_empty());
     assert!(ffmpeg_discards(None).is_empty());
+    assert!(ffmpeg_language_tag(None).is_empty());
 }
 
 fn tag() -> impl Strategy<Value = String> {
@@ -54,6 +122,38 @@ proptest! {
         let alternatives: Vec<&str> = args[1].split('/').collect();
         prop_assert_eq!(alternatives[0], format!("bv*+ba[language={language}]"));
         prop_assert_eq!(&alternatives[1..], &["bv*+ba", "b"]);
+    }
+
+    /// The tag is either nothing or one `-metadata:s:a:0` and one
+    /// `language=` of three lowercase letters standing for the hinted
+    /// language: nothing exactly when the table knows no code for the
+    /// hint's primary subtag, or a rendition out of the discards' reach
+    /// could be the one kept.
+    #[test]
+    fn the_tag_is_one_code_for_the_hinted_language_or_nothing(
+        language in prop_oneof![
+            "[a-zA-Z]{2,3}(-[A-Za-z0-9]{2,4})?",
+            proptest::sample::select(vec![
+                "en", "ja", "de", "fil", "iw", "he", "pt-BR", "zh-Hant", "EN", "jpn", "ger", "und",
+            ]).prop_map(str::to_string),
+        ],
+        covers_all in any::<bool>(),
+    ) {
+        let mut h = hint(&language, &[]);
+        h.covers_all = covers_all;
+        let args = ffmpeg_language_tag(Some(&h));
+        let primary = language.split('-').next().unwrap_or_default().to_ascii_lowercase();
+        let known = crate::scraper::subtitle_language::language_of_code(&primary);
+        if !covers_all || known.is_none() {
+            prop_assert!(args.is_empty(), "{args:?}");
+        } else {
+            prop_assert_eq!(args.len(), 2, "{:?}", args);
+            prop_assert_eq!(args[0].as_str(), "-metadata:s:a:0");
+            let code = args[1].strip_prefix("language=").expect("a language option");
+            prop_assert_eq!(code.len(), 3);
+            prop_assert!(code.bytes().all(|b| b.is_ascii_lowercase()), "{}", code);
+            prop_assert_eq!(crate::scraper::subtitle_language::language_of_code(code), known);
+        }
     }
 
     /// ffmpeg discards one stream specifier per other language, never

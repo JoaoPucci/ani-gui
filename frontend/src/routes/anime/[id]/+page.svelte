@@ -186,6 +186,7 @@
 	import { followPlayed } from '$lib/play/played-episode';
 	import {
 		computePlayLabel,
+		expectedPlayLabel,
 		isSingleVideo,
 		labelEpisode,
 		PLAIN_PLAY
@@ -210,6 +211,7 @@
 	import { warmResumeEpisode } from '$lib/detail/resume-warm';
 	import { withLookup } from '$lib/detail/lookup-join';
 	import { settledWithin } from '$lib/detail/resume-join';
+	import { rowSettled } from '$lib/detail/row-wait';
 	import { syncWatchedToTrackers } from '$lib/account/push-watched';
 	import { accountStore } from '$lib/account/store.svelte';
 	import { getEntry } from '$lib/account/entry-api';
@@ -1270,7 +1272,8 @@
 	// the listing that can put the row's numbering right.
 	// The warms whose answer has asked the resume row to be read again.
 	const warmsAnswered = new WeakSet<Promise<unknown>>();
-	/** How long a click waits on the resume row being read again. */
+	/** How long a click waits on what Play goes on from: the resume row's
+	 *  first read or a read of it again, and the lookup it is read with. */
 	const RESUME_WAIT_MS = 15_000;
 	// Once the row has arrived and the lookup has answered, in either
 	// order.
@@ -2051,7 +2054,8 @@
 	 *  "Continue" with no episode number; multi-episode shows read
 	 *  "Play episode 1" / "Continue · Episode N" / "Replay · Episode N"
 	 *  from the resume entry and the backend's answer, and a plain
-	 *  "Play" while either is not in or the answer could not be had. */
+	 *  "Play" while either is not in or the answer could not be had.
+	 *  Both read the plain "Play" while the history row is still being read. */
 	// Named only from the answer to the question the page holds now:
 	// while a question is out, one with other inputs (another audio,
 	// count or history row) or the same one asked again because its
@@ -2075,6 +2079,25 @@
 		}) ?? PLAIN_PLAY
 	);
 	const playLabel = $derived(playLabelText(playState));
+	/** What Play is laid out with while where it goes is asked, its
+	 *  words not drawn: the placeholder before the check, and the plain
+	 *  "Play" the button says between the check and the answer. On a
+	 *  show the history has watched it then names the episode, wider.
+	 *  Laid out with that label, the row wraps where the button will,
+	 *  and nothing under it moves when the label lands
+	 *  ($lib/detail/play-label `expectedPlayLabel`). */
+	const placeholderPlayText = $derived.by(() => {
+		if (playUnaired || playState.kind !== 'play') return playText;
+		const expected = expectedPlayLabel({
+			isSingleVideo: singleVideo,
+			resumeEntry,
+			leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
+			// The count Play's steps are asked with, so the label laid out
+			// is the one that answer names.
+			episodeCount: stepsCap()
+		});
+		return expected ? playLabelText(expected) : playText;
+	});
 
 	/** Whether the episode Play names cannot be played right now: drawn
 	 *  on the button as its tile draws it, and checked again on a click.
@@ -2268,25 +2291,30 @@
 	 *  the resume row being read again. */
 	const resumeKnown = withLookup(resumeRefresh, () => !availabilityResolved);
 
-	/** The same for Change, which waits for the settings only as Play's
-	 *  episode does (`playKnown`): a row left unwarmed until they are in
-	 *  is not right yet either. */
+	/** Play's wait: that, and while the page's first read of the history
+	 *  row is out, as Change's is (`resumeRightFirstRead`). A press before
+	 *  that read lands would go on as for a show never watched. A read
+	 *  that fails is over, and the press goes on as for one. */
+	const resumeFirstRead = withLookup(resumeKnown, () => !resumeRead);
+
+	/** The same as `resumeKnown`, for Change, which waits for the
+	 *  settings only as Play's episode does (`playKnown`): a row left
+	 *  unwarmed until they are in is not right yet either. */
 	const resumeRight = withLookup(resumeRefresh, () => !availabilityResolved || resumeUnwarmed);
+	/** Change's wait: that, and the first read, as Play's is
+	 *  (`resumeFirstRead`). */
+	const resumeRightFirstRead = withLookup(resumeRight, () => !resumeRead);
 
 	/** Waits, busy, while what Play goes on from is out, for at most a
-	 *  bound; whether the click still belongs to this visit after. */
-	async function resumeRowSettled(known = resumeKnown): Promise<boolean> {
-		// The play claims afresh after the wait, too late to notice a
-		// navigation away started during it.
-		const current = claimVisit();
-		resumeWaiting = true;
-		try {
-			await settledWithin(known, RESUME_WAIT_MS, current);
-		} finally {
-			resumeWaiting = false;
-		}
-		// Another action started meanwhile owns the page now.
-		return current() && !actionBusy;
+	 *  bound; whether the press may go on ($lib/detail/row-wait). */
+	function resumeRowSettled(known: typeof resumeKnown): Promise<boolean> {
+		return rowSettled({
+			claim: claimVisit,
+			waiting: (on) => (resumeWaiting = on),
+			settled: (current) => settledWithin(known, RESUME_WAIT_MS, current),
+			busy: () => actionBusy,
+			timedOut: notifyUnchecked
+		});
 	}
 
 	/** Whether what Play asks with before it names an episode is in: the
@@ -2320,8 +2348,8 @@
 		// read if it is being read again ($lib/detail/change-show).
 		return openChangeShow({
 			playKnown: () => playKnown,
-			refreshing: resumeRight.refreshing,
-			rowSettled: () => resumeRowSettled(resumeRight),
+			refreshing: resumeRightFirstRead.refreshing,
+			rowSettled: () => resumeRowSettled(resumeRightFirstRead),
 			// The episode Play would open, asked for first when it is not
 			// in yet, Change busy meanwhile ($lib/availability/steps-click);
 			// the order is $lib/detail/change-show `openPicker`.
@@ -2363,8 +2391,8 @@
 	function playPressed() {
 		return pressPlay({
 			held: () => playUnaired || airingIsPending,
-			refreshing: () => resumeKnown.refreshing(),
-			rowSettled: () => resumeRowSettled(),
+			refreshing: () => resumeFirstRead.refreshing(),
+			rowSettled: () => resumeRowSettled(resumeFirstRead),
 			known: () => playKnown,
 			unlisted: () => availability === false,
 			ask: (from) => actOnAnswer(playTarget('play', actions.click()), from, notifyUnchecked),
@@ -2718,7 +2746,7 @@
 													>
 												</span>
 											{:else}
-												<span>{playText}</span>
+												<span class:play-reserve={sourcesOn}>{placeholderPlayText}</span>
 											{/if}
 										</span>
 										<span class="btn action-skel" aria-hidden="true">
@@ -2757,8 +2785,17 @@
 												>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
 											>
 										</span>
+									{:else if placeholderPlayText !== playText}
+										<!-- A plain "Play" while where it goes is asked, laid out
+										     with the label it most likely names, so the row stays
+										     when that lands. -->
+										<span class="play-sized" class:play-reserve={sourcesOn}>
+											<span>{playText}</span>
+											<span class="play-sizer" aria-hidden="true" data-words={placeholderPlayText}
+											></span>
+										</span>
 									{:else}
-										<span>{playText}</span>
+										<span class:play-reserve={sourcesOn}>{playText}</span>
 									{/if}
 								</button>
 							{/if}
@@ -4776,6 +4813,34 @@
 		align-items: flex-start;
 		line-height: 1.15;
 		text-align: start;
+	}
+	/* With the video sources on, a Play may turn out held and say so on
+	   a second line. Every Play, and its placeholder, keeps room for that
+	   line, so the row is as tall either way and nothing under it moves
+	   when the answer lands: the label's line and the held line, at the
+	   leading of .play-words. */
+	.play-reserve {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: calc((1em + 0.75em) * 1.15);
+	}
+	/* The plain "Play" and the label laid out under it share one cell:
+	   the button is as wide as the wider, and draws only "Play". The
+	   label is generated content, so it is no part of the button's text
+	   for anything that reads it. Set after .play-reserve, whose
+	   display this one overrides; the reserved height still holds. */
+	.play-sized {
+		display: inline-grid;
+		align-items: center;
+	}
+	.play-sized > * {
+		grid-area: 1 / 1;
+	}
+	.play-sizer {
+		visibility: hidden;
+	}
+	.play-sizer::before {
+		content: attr(data-words);
 	}
 	.play-held {
 		font-size: 0.75em;

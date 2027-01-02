@@ -8,17 +8,18 @@
  * value's write waits for the typing to stop ($lib/settings/typed-write);
  * a switch saves its switched-off list ($lib/settings/sources-off-save);
  * a language pick saves and then reloads ($lib/settings/locale-saves); a player type change asks the backend
- * first ($lib/settings/kind-change). A close of the window waits for
+ * first ($lib/settings/kind-saves). A close of the window waits for
  * what is held back ($lib/settings/pending-writes).
  */
 
-import type { Config, ExternalPlayerKind } from '$lib/api';
+import type { Config } from '$lib/api';
 import type { ErrorAction } from './error-block';
-import { createKindChange, type AskCommand } from './kind-change';
+import type { AskCommand } from './kind-change';
+import { createKindSaves } from './kind-saves';
 import { createLocaleSaves } from './locale-saves';
 import { createPageChanges } from './page-changes';
 import type { HeldWrites } from './pending-writes';
-import { loggedAs, tellFailed, tellLanded } from './save-telling';
+import { tellFailed, tellLanded } from './save-telling';
 import { saveSourcesOff } from './sources-off-save';
 import { createTypedWrite } from './typed-write';
 import { READ_WAIT_MS, within, type WriteChain, type WriteHooks } from './write-chain';
@@ -45,6 +46,9 @@ export interface SettingsSavesDeps {
 	};
 	/** What a player type change makes of the command (the backend). */
 	askKind: AskCommand;
+	/** The page holds a command a player type change's answer changed
+	 *  ($lib/settings/kind-change). */
+	commandWritten?: () => void;
 	/** The app's language. */
 	locale: {
 		inUse(): string;
@@ -145,18 +149,13 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 	});
 
 	// What the command becomes is the backend's to say.
-	const changeKind = createKindChange(
-		deps.askKind,
-		deps.read,
-		(next) => persist(next, ['save', 'save_kind']).then(() => {}),
-		(e) => tell('save_kind', e),
-		() => deps.pending.report()
-	);
-	// A close waits for a change still asked about or saving. Leaving
-	// the page does not stop it, so it stays held until done.
-	const releaseKind = deps.pending.hold({
-		waiting: changeKind.pending,
-		close: changeKind.drained
+	const kinds = createKindSaves({
+		ask: deps.askKind,
+		read: deps.read,
+		persist,
+		tell,
+		pending: deps.pending,
+		written: () => deps.commandWritten?.()
 	});
 
 	return {
@@ -184,10 +183,8 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 		},
 		/** The language picked ($lib/settings/locale-saves). */
 		setLocale,
-		/** The player type picked. */
-		setKind(kind: ExternalPlayerKind): void {
-			void changeKind(kind).catch(loggedAs('settings: the player type could not be changed'));
-		},
+		/** The player type picked ($lib/settings/kind-saves). */
+		setKind: kinds.setKind,
 		/** The page closes. */
 		close(): void {
 			left = true;
@@ -200,7 +197,7 @@ export function createSettingsSaves(deps: SettingsSavesDeps) {
 			// type change still held, then carries only what is still to be
 			// saved.
 			void deps.chain()(async () => changes.close());
-			void changeKind.drained().then(releaseKind);
+			kinds.close();
 		}
 	};
 }

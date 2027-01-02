@@ -46,6 +46,7 @@
 	"now_playing_episode_label": "Эпизод {episode}",
 	"now_playing_episodes_label": "Эпизоды {range}",
 	"now_playing_single_label": "Вы смотрите",
+	"episode_held_short": "Недоступен",
 	"episode_nav_aria_label": "Навигация по эпизодам",
 	"episode_nav_previous_aria_label": "Предыдущий эпизод",
 	"episode_nav_next_aria_label": "Следующий эпизод",

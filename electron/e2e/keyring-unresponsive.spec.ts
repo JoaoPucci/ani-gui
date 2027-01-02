@@ -57,8 +57,11 @@ test.beforeAll(() => {
   }
 });
 
-/** A session bus whose secret service is activated and never shows up. */
-async function busWithSilentSecretService(dir: string) {
+/**
+ * A session bus whose secret service is activated and never shows up,
+ * its configuration in `dir` and its socket in `socketDir`.
+ */
+async function busWithSilentSecretService(dir: string, socketDir: string) {
   const services = path.join(dir, "services");
   fs.mkdirSync(services, { recursive: true });
   fs.writeFileSync(
@@ -72,7 +75,7 @@ async function busWithSilentSecretService(dir: string) {
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
   <type>session</type>
-  <listen>unix:dir=${dir}</listen>
+  <listen>unix:dir=${socketDir}</listen>
   <servicedir>${services}</servicedir>
   <policy context="default">
     <allow send_destination="*" eavesdrop="true"/>
@@ -101,6 +104,12 @@ async function busWithSilentSecretService(dir: string) {
   const address = await new Promise<string>((resolve, reject) => {
     let out = "";
     daemon.once("error", reject);
+    // A daemon that refuses to start says why on stderr and exits: the
+    // spec fails with that, not at its timeout. Its streams are closed
+    // by then, so the log holds all it said.
+    daemon.once("close", (code, signal) =>
+      reject(new Error(`dbus-daemon exited (${signal ?? code}) before it listened: ${log}`)),
+    );
     daemon.stdout!.on("data", (chunk) => {
       out += chunk;
       const nl = out.indexOf("\n");
@@ -131,6 +140,13 @@ async function busWithSilentSecretService(dir: string) {
 
 test("a secret service that never answers keeps neither the window nor the first page off screen", async () => {
   test.setTimeout(60_000);
+  // The bus's socket goes in a folder of its own under /tmp, where
+  // dbus-daemon's own session configuration listens, not under TMPDIR:
+  // a socket's path holds at most 108 bytes, the daemon adds a name of
+  // its own to the folder, and a TMPDIR deep in a checkout leaves it no
+  // room, so the daemon refuses to start.
+  const socketDir = fs.mkdtempSync("/tmp/ani-gui-e2e-bus-");
+  const removeSocketDir = () => fs.rmSync(socketDir, { recursive: true, force: true });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ani-gui-e2e-keyring-"));
   // A saved sign-in: the read that asks the keyring.
   const tokens = path.join(tmp, "config", "ani-gui", "tokens");
@@ -138,8 +154,9 @@ test("a secret service that never answers keeps neither the window nor the first
   const saved = Buffer.concat([Buffer.from("v11"), Buffer.alloc(32, 7)]);
   fs.writeFileSync(path.join(tokens, "anilist.bin"), saved);
 
-  const bus = await busWithSilentSecretService(path.join(tmp, "bus")).catch((err) => {
+  const bus = await busWithSilentSecretService(path.join(tmp, "bus"), socketDir).catch((err) => {
     fs.rmSync(tmp, { recursive: true, force: true });
+    removeSocketDir();
     throw err;
   });
   // The teardown below stops the bus and removes the profile once the
@@ -159,6 +176,7 @@ test("a secret service that never answers keeps neither the window nor the first
     XDG_CURRENT_DESKTOP: "GNOME",
   }).catch((err) => {
     bus.stop();
+    removeSocketDir();
     // A launch can fail after the app started, its backend then stopping
     // on its own: removed the way the helper removes a profile it was
     // given, which never throws over the launch's error.
@@ -285,7 +303,11 @@ test("a secret service that never answers keeps neither the window nor the first
       await stopApp(app);
     } finally {
       bus.stop();
-      await removeWhenGone(tmp, writers);
+      try {
+        await removeWhenGone(tmp, writers);
+      } finally {
+        removeSocketDir();
+      }
     }
   }
 });

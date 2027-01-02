@@ -1,0 +1,269 @@
+//! A yt-dlp download of a master whose audio sits in renditions of its
+//! own: the video and the chosen audio fetched as two parts, and joined
+//! by ffmpeg into one file holding exactly that audio.
+//!
+//! yt-dlp cannot be trusted to join them itself. A master whose
+//! variants list no `CODECS` leaves it unsure whether a variant carries
+//! audio, so it marks the variant's audio codec unknown: a format such
+//! as `bv*+ba[language=en]` then downloads the variant alone, silent,
+//! and asked to keep both streams (`--audio-multistreams`) its merger
+//! maps the "unknown" audio of the variant and fails with no file
+//! written. Fetched apart (`-f "bv*,ba[language=en]"`), each part is
+//! one format and needs no merge from yt-dlp; ffmpeg then maps the
+//! video of the first and the audio of the second, so the file holds
+//! the chosen audio and no other. A master whose variants do list their
+//! codecs takes the same path, so there is one way such a master is
+//! downloaded.
+//!
+//! The parts are named by the app, not after yt-dlp's format ids, which
+//! carry whatever a host wrote and may hold characters a Windows name
+//! cannot: `<scratch>.1.mp4` and `<scratch>.2.mp4`, numbered by yt-dlp's
+//! `autonumber` in the order the format asks for them, video first.
+//! Every name either part derives — its `.part`, a `.part-FragN` per
+//! fragment in flight, its `.ytdl` — begins with the scratch's own name,
+//! so the scratch's guard sweeps them with it
+//! ([`super::scratch::Scratch::discard`]): on a cancel, on a failure
+//! before the ffmpeg fallback starts, and with the download's hold when
+//! it ends. The joined file is written at the scratch's own name and
+//! published from there, so the episode's name holds nothing until the
+//! join has succeeded.
+
+use super::{finish, is_tool_exited, run_tool, scratch::Scratch, tool_lost, ToolEnd, Transferred};
+use crate::error::{AniError, Result};
+use crate::scraper::audio_track::AudioHint;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+#[path = "download_split_disk.rs"]
+mod disk;
+use disk::is_whole;
+#[cfg(test)]
+use disk::resumed;
+pub(super) use disk::{fetched, resumed_for};
+
+/// The video part, which the format asks for first.
+pub(super) const VIDEO: u32 = 1;
+/// The audio part, which the format asks for second.
+pub(super) const AUDIO: u32 = 2;
+
+/// A download that goes through the split: what the join needs, settled
+/// before yt-dlp starts.
+#[derive(Debug)]
+pub(super) struct Plan {
+    /// The ffmpeg that joins the parts.
+    pub(super) ffmpeg: PathBuf,
+    /// The PATH the join runs with: the one yt-dlp runs with.
+    pub(super) child_path: Option<OsString>,
+    /// The audio the download keeps, which the joined file is tagged
+    /// with when it is certain.
+    pub(super) audio: Option<AudioHint>,
+}
+
+/// The plan for a yt-dlp download of a master with `separate_audio` in
+/// the language of `audio`, joined by `ffmpeg`; `None` for any other
+/// master, which keeps the one-file path.
+///
+/// # Errors
+/// [`AniError::FfmpegMissing`] for a master with separate audio and no
+/// ffmpeg: nothing could join its parts, and yt-dlp alone downloads such
+/// a master without its sound.
+pub(super) fn plan(
+    separate_audio: bool,
+    audio: Option<&AudioHint>,
+    ffmpeg: Option<&Path>,
+    child_path: Option<&std::ffi::OsStr>,
+) -> Result<Option<Plan>> {
+    if !separate_audio {
+        return Ok(None);
+    }
+    let ffmpeg = ffmpeg.ok_or(AniError::FfmpegMissing)?;
+    Ok(Some(Plan {
+        ffmpeg: ffmpeg.to_path_buf(),
+        child_path: child_path.map(std::ffi::OsStr::to_os_string),
+        audio: audio.cloned(),
+    }))
+}
+
+/// yt-dlp's format for a split download: the best video, then the
+/// audio rendition in the hinted language, as two downloads; without a
+/// hint, the audio yt-dlp would choose itself. When no rendition carries
+/// the language, yt-dlp downloads the video alone and exits cleanly,
+/// which [`exited`] reads as the language not being there.
+#[must_use]
+pub(super) fn ytdlp_format(audio: Option<&AudioHint>) -> Vec<String> {
+    let audio = audio.map_or_else(
+        || "ba".to_string(),
+        |hint| format!("ba[language={}]", hint.language),
+    );
+    vec!["-f".to_string(), format!("bv*,{audio}")]
+}
+
+/// The format a yt-dlp run is given: the split's under `plan`, the
+/// one-file path's otherwise ([`super::super::download_audio::ytdlp_format`]).
+#[must_use]
+pub(super) fn format(plan: Option<&Plan>, audio: Option<&AudioHint>) -> Vec<String> {
+    match plan {
+        Some(_) => ytdlp_format(audio),
+        None => super::super::download_audio::ytdlp_format(audio),
+    }
+}
+
+/// What a split run's `-o` carries after what yt-dlp is told to write
+/// ([`super::ytdlp_output`]): the part's number, which yt-dlp fills in,
+/// then `.mp4`. That is the scratch's bare name, in its folder, so the
+/// folder's name never reaches the template, except on Windows past the
+/// working-folder cap, where the rest of the path comes with every `%`
+/// doubled ([`super::ytdlp_output::ytdlp_output_within`]). Either way
+/// the part's number is the one field in it.
+pub(super) const PARTS_TEMPLATE: &str = ".%(autonumber)d.mp4";
+
+/// What a yt-dlp run's `-o` gains after the scratch's name: the part's
+/// number under `plan`, nothing on the one-file path.
+#[must_use]
+pub(super) fn output_suffix(plan: Option<&Plan>) -> &'static str {
+    match plan {
+        Some(_) => PARTS_TEMPLATE,
+        None => "",
+    }
+}
+
+/// Where part `n` of a split download beside `scratch` is, once whole.
+#[must_use]
+pub(super) fn part(scratch: &Path, n: u32) -> PathBuf {
+    let mut name = scratch.as_os_str().to_os_string();
+    name.push(format!(".{n}.mp4"));
+    PathBuf::from(name)
+}
+
+/// ffmpeg's arguments for joining the parts beside `scratch` into it:
+/// the first part's video and the second's audio, each copied, and
+/// nothing else — the audio tagged with the hinted language only when
+/// it is certain ([`super::super::download_audio::ffmpeg_language_tag`]).
+/// No progress is asked for: the join reads and writes this machine's
+/// disk, and its speed is not the download's.
+#[must_use]
+pub(super) fn join_args(scratch: &Path, audio: Option<&AudioHint>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = ["-y", "-loglevel", "error", "-nostats", "-i"]
+        .iter()
+        .map(OsString::from)
+        .collect();
+    args.push(part(scratch, VIDEO).into_os_string());
+    args.push("-i".into());
+    args.push(part(scratch, AUDIO).into_os_string());
+    for a in ["-map", "0:v:0", "-map", "1:a:0", "-c", "copy"] {
+        args.push(a.into());
+    }
+    args.extend(
+        super::super::download_audio::ffmpeg_language_tag(audio)
+            .into_iter()
+            .map(OsString::from),
+    );
+    args.push(scratch.as_os_str().to_os_string());
+    args
+}
+
+/// How a download goes on once yt-dlp has exited cleanly: ended, with
+/// what the download ends in, or on to the ffmpeg fallback.
+#[derive(Debug)]
+pub(super) enum Next {
+    /// The download ends here.
+    Done(Result<Transferred>),
+    /// The run left no episode: it failed, as one that exited non-zero
+    /// did, and the fallback downloads the stream whole after it as it
+    /// does after that one.
+    RunFailed(AniError),
+    /// The join failed, or the audio may be in the variants yt-dlp
+    /// fetched alone: the fallback downloads the stream whole, as it
+    /// does after a yt-dlp run that failed, though the run did not.
+    Fallback(AniError),
+}
+
+/// What publishing the scratch yt-dlp wrote leads to: a run that left
+/// nothing there, or an empty file, failed.
+fn published_run(published: Result<Transferred>) -> Next {
+    match published {
+        Err(e) if is_tool_exited(&e) => Next::RunFailed(e),
+        done => Next::Done(done),
+    }
+}
+
+/// What a yt-dlp run that exited cleanly leads to. Without a `plan`,
+/// the scratch is published ([`finish`]). Under one, the parts decide:
+/// none written is a run that wrote nothing, which failed;
+/// one without the other is the chosen audio not there — or its video
+/// — and the download ends unavailable, never on another language,
+/// when the hint covers every rendition, and goes on to the fallback
+/// when it does not, since the language may ride in the variants; and
+/// both are joined into the scratch under `deadline`, the parts
+/// removed, and the scratch published.
+pub(super) async fn exited<F>(
+    plan: Option<&Plan>,
+    scratch: &Scratch,
+    target: &Path,
+    deadline: tokio::time::Instant,
+    on_line: &mut F,
+) -> Next
+where
+    F: FnMut(&str) + Send,
+{
+    let Some(plan) = plan else {
+        return published_run(finish(scratch, target, on_line).await);
+    };
+    match (
+        is_whole(&scratch.path, VIDEO),
+        is_whole(&scratch.path, AUDIO),
+    ) {
+        (true, true) => {}
+        (false, false) => return published_run(finish(scratch, target, on_line).await),
+        _ => {
+            // With every rendition a playlist of its own, yt-dlp saw
+            // them all, and the language is not in the master. Without,
+            // it may ride in the variants, where only the fallback,
+            // which reads the variants' audio too, can keep it.
+            let certain = plan.audio.as_ref().is_some_and(|a| a.covers_all);
+            tracing::warn!(
+                language = plan.audio.as_ref().map_or("", |a| a.language.as_str()),
+                certain,
+                "download: yt-dlp fetched one part of two",
+            );
+            if certain {
+                return Next::Done(Err(AniError::EpisodeUnavailable));
+            }
+            return Next::Fallback(AniError::EpisodeUnavailable);
+        }
+    }
+    let mut cmd = tokio::process::Command::new(&plan.ffmpeg);
+    if let Some(p) = &plan.child_path {
+        cmd.env("PATH", p);
+    }
+    cmd.args(join_args(&scratch.path, plan.audio.as_ref()));
+    match run_tool(cmd, deadline, on_line, &mut false).await {
+        Ok(ToolEnd::Exited) => {}
+        Ok(ToolEnd::Outlived) => return Next::Done(Err(tool_lost())),
+        Err(e) => {
+            tracing::warn!(error = %e, "download: joining the parts failed");
+            return Next::Fallback(e);
+        }
+    }
+    // The parts are spent: removed before publication, so the folder
+    // holds the episode's bytes once rather than twice for any longer
+    // than the join took. What a removal leaves, the guard sweeps.
+    for n in [VIDEO, AUDIO] {
+        let _ = std::fs::remove_file(part(&scratch.path, n));
+    }
+    Next::Done(finish(scratch, target, on_line).await)
+}
+
+#[cfg(test)]
+#[path = "download_split_test.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "download_split_prop_test.rs"]
+mod prop_tests;
+
+// Whole transfers through the split, with stub tools staged as shell
+// scripts, which only a unix runner spawns.
+#[cfg(all(test, unix))]
+#[path = "download_split_flow_test.rs"]
+mod flow_tests;

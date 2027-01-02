@@ -11,14 +11,20 @@
  * computePlayLabel: given the single-video flag, an optional resume
  * entry from the history file, and the defaultEpisode the play
  * button would dispatch to, returns a discriminated state the
- * Svelte derived value maps to one of five i18n message keys.
+ * Svelte derived value maps to one of its i18n message keys.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
-import { isSingleVideo, computePlayLabel, labelEpisode, type PlayLabelState } from './play-label';
+import {
+	isSingleVideo,
+	computePlayLabel,
+	expectedPlayLabel,
+	labelEpisode,
+	type PlayLabelState
+} from './play-label';
 
 /** What the button reads with no label: a plain Play. */
 const PLAIN: PlayLabelState = { kind: 'play' };
@@ -468,6 +474,84 @@ describe('computePlayLabel — while where Play goes is not known', () => {
 						expect(['play', 'unchecked']).toContain(state.kind);
 						expect(labelEpisode(state)).toBeNull();
 					}
+				}
+			)
+		);
+	});
+});
+
+describe('expectedPlayLabel', () => {
+	it('names the episode after the last one watched', () => {
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '8' } })).toEqual({
+			kind: 'resume',
+			episode: 9
+		});
+	});
+
+	it('names the last one watched again where it was left part-way', () => {
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '8' }, leftPartWay: true })
+		).toEqual({ kind: 'resume', episode: 8 });
+	});
+
+	it('names nothing for a film, a show never started, or a row naming no episode', () => {
+		expect(expectedPlayLabel({ isSingleVideo: true, resumeEntry: { ep_no: '1' } })).toBeNull();
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: null })).toBeNull();
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: undefined })).toBeNull();
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '' } })).toBeNull();
+	});
+
+	it('names the last episode again once the show was watched to its count', () => {
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '12' }, episodeCount: 12 })
+		).toEqual({ kind: 'replay', episode: 12 });
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '13' }, episodeCount: 12 })
+		).toEqual({ kind: 'replay', episode: 13 });
+		// Left part-way, it is the same episode either way.
+		expect(
+			expectedPlayLabel({
+				isSingleVideo: false,
+				resumeEntry: { ep_no: '12' },
+				leftPartWay: true,
+				episodeCount: 12
+			})
+		).toEqual({ kind: 'resume', episode: 12 });
+		// A count not known names the next one.
+		expect(
+			expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '12' }, episodeCount: null })
+		).toEqual({ kind: 'resume', episode: 13 });
+	});
+
+	it('names the whole episode after a fractional one watched', () => {
+		expect(expectedPlayLabel({ isSingleVideo: false, resumeEntry: { ep_no: '12.5' } })).toEqual({
+			kind: 'resume',
+			episode: 13
+		});
+	});
+
+	it('for any last episode watched and count, names the next one, that one where left part-way, or that one again once the count is reached', () => {
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 5000 }),
+				fc.boolean(),
+				fc.option(fc.integer({ min: 1, max: 5000 }), { nil: null }),
+				(last, partWay, count) => {
+					const done = count !== null && last >= count;
+					expect(
+						expectedPlayLabel({
+							isSingleVideo: false,
+							resumeEntry: { ep_no: String(last) },
+							leftPartWay: partWay,
+							episodeCount: count
+						})
+					).toEqual(
+						partWay
+							? { kind: 'resume', episode: last }
+							: done
+								? { kind: 'replay', episode: last }
+								: { kind: 'resume', episode: last + 1 }
+					);
 				}
 			)
 		);

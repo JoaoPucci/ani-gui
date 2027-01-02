@@ -213,7 +213,7 @@ describe('play route — a check again that never answers', () => {
 			await vi.waitFor(
 				() =>
 					expect(card(5)?.textContent).toContain(
-						on ? m.detail_ep_held_again() : m.detail_ep_not_listed()
+						on ? m.play_episode_held_short() : m.detail_ep_not_listed()
 					),
 				{ timeout: 5000 }
 			);
@@ -247,7 +247,7 @@ describe('play route — a check again that never answers', () => {
 			await vi.waitFor(
 				() => {
 					expect(card(5)?.textContent).toContain(
-						on ? m.detail_ep_held_again() : m.detail_ep_not_listed()
+						on ? m.play_episode_held_short() : m.detail_ep_not_listed()
 					);
 					expect(card(5)!.disabled).toBe(false);
 				},

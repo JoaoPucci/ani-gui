@@ -16,8 +16,15 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 const JAPANESE_DEFAULT: &str =
     include_str!("../../../tests/fixtures/hls/dual_audio_japanese_default.m3u8");
 
-/// The format yt-dlp is given for the English rendition.
+/// The format yt-dlp is given for the English rendition, of a master
+/// it downloads whole.
 const ENGLISH_FIRST: &str = "bv*+ba[language=en]/bv*+ba/b";
+
+/// The format yt-dlp is given for the English rendition of a master
+/// whose audio sits in renditions of its own, as this one's does: the
+/// video and the audio as two parts, which ffmpeg joins
+/// ([`super::split`]).
+const ENGLISH_APART: &str = "bv*,ba[language=en]";
 
 fn stage_tool(dir: &std::path::Path, name: &str, script: &str) {
     use std::os::unix::fs::PermissionsExt;
@@ -32,7 +39,7 @@ fn stage_tool(dir: &std::path::Path, name: &str, script: &str) {
 /// after, to `log`, and writes a file where it was told to.
 fn recording(log: &std::path::Path) -> String {
     format!(
-        "printf '%s\\n' \"$@\" '' >> {}\nprev=\"\"\nlast=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf video > \"$a\"; fi; prev=\"$a\"; last=\"$a\"; done\ncase \"$0\" in *ffmpeg) printf video > \"$last\";; esac\nexit 0",
+        "printf '%s\\n' \"$@\" '' >> {}\nprev=\"\"\nlast=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf video > \"$a\"; fi; prev=\"$a\"; last=\"$a\"; done\ncase \"$0\" in *ffmpeg) printf video > \"$last\";; esac\nexit 0",
         crate::stub_file::sh_quote(log)
     )
 }
@@ -51,6 +58,7 @@ fn english() -> AudioHint {
     AudioHint {
         language: "en".into(),
         others: vec!["ja".into()],
+        covers_all: true,
     }
 }
 
@@ -59,6 +67,7 @@ fn source() -> StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     }
 }
 
@@ -72,8 +81,11 @@ async fn spawn_with(bin: &std::path::Path, dest: &std::path::Path, audio: Option
         std::time::Duration::from_secs(10),
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
-        audio,
-        &[],
+        &super::super::download_audio::ToolSelection {
+            audio: audio.cloned(),
+            ..Default::default()
+        },
+        None,
     )
     .await
     .expect("the transfer runs");
@@ -108,6 +120,45 @@ async fn ffmpeg_discards_the_other_languages_before_its_input() {
     assert!(discard < input, "an input option goes before -i: {run:?}");
 }
 
+/// Where `-metadata:s:a:0 language=<code>` sits in `run`, which must
+/// be after the input and its `-c copy`, among the output's options:
+/// right before the output, the run's last argument.
+fn assert_tagged_before_the_output(run: &[String], code: &str) {
+    let at = run
+        .iter()
+        .position(|a| a == "-metadata:s:a:0")
+        .unwrap_or_else(|| panic!("the kept audio is tagged: {run:?}"));
+    assert_eq!(run[at + 1], format!("language={code}"), "{run:?}");
+    let input = run.iter().position(|a| a == "-i").expect("an input");
+    let copy = run
+        .windows(2)
+        .position(|w| w[0] == "-c" && w[1] == "copy")
+        .expect("a stream copy");
+    assert!(input < copy && copy < at, "an output option: {run:?}");
+    assert_eq!(at + 2, run.len() - 1, "the output follows: {run:?}");
+}
+
+#[tokio::test]
+async fn ffmpeg_tags_the_kept_audio_as_an_output_option() {
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    let log = dest.path().join("calls.log");
+    stage_tool(bin.path(), "ffmpeg", &recording(&log));
+    spawn_with(bin.path(), dest.path(), Some(&english())).await;
+    assert_tagged_before_the_output(&runs(&log)[0], "eng");
+}
+
+#[tokio::test]
+async fn ffmpeg_tags_nothing_without_a_hint() {
+    let bin = tempfile::tempdir().expect("bin");
+    let dest = tempfile::tempdir().expect("dest");
+    let log = dest.path().join("calls.log");
+    stage_tool(bin.path(), "ffmpeg", &recording(&log));
+    spawn_with(bin.path(), dest.path(), None).await;
+    let run = &runs(&log)[0];
+    assert!(!run.iter().any(|a| a.starts_with("-metadata")), "{run:?}");
+}
+
 #[tokio::test]
 async fn no_hint_gives_the_tools_nothing_new() {
     let bin = tempfile::tempdir().expect("bin");
@@ -131,7 +182,11 @@ fn dub_show(mock: &MockServer) -> std::sync::Arc<TableProvider> {
             "",
         )
         .stream(3101, "dub", &master)
-        .stream(3102, "dub", &master),
+        .stream(3102, "dub", &master)
+        // The resolve reads the master as the host serves it: whether
+        // its audio sits in renditions of their own is the resolve's
+        // finding, which the download goes by.
+        .playlist(&master, JAPANESE_DEFAULT.to_string()),
     )
 }
 
@@ -169,6 +224,9 @@ fn state_for(td: &tempfile::TempDir, provider: &std::sync::Arc<TableProvider>) -
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     }
 }
@@ -184,6 +242,12 @@ async fn download_runs(episode: &str, mode: &str) -> Vec<Vec<String>> {
     let dest = tempfile::tempdir().expect("dest");
     let log = td.path().join("calls.log");
     stage_tool(bin.path(), "yt-dlp", &recording(&log));
+    // The ffmpeg that joins the parts yt-dlp fetches apart.
+    stage_tool(
+        bin.path(),
+        "ffmpeg",
+        &recording(&td.path().join("ffmpeg.log")),
+    );
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
         "title": "Dub Show",
         "episode": episode,
@@ -206,7 +270,7 @@ fn format_of(run: &[String]) -> Option<&str> {
 async fn a_dub_download_starts_on_the_dubbed_audio() {
     let runs = download_runs("2", "dub").await;
     assert_eq!(runs.len(), 1);
-    assert_eq!(format_of(&runs[0]), Some(ENGLISH_FIRST), "{runs:?}");
+    assert_eq!(format_of(&runs[0]), Some(ENGLISH_APART), "{runs:?}");
 }
 
 #[tokio::test]
@@ -214,14 +278,14 @@ async fn each_episode_of_a_dub_range_starts_on_the_dubbed_audio() {
     let runs = download_runs("1-2", "dub").await;
     assert_eq!(runs.len(), 2);
     for run in &runs {
-        assert_eq!(format_of(run), Some(ENGLISH_FIRST), "{runs:?}");
+        assert_eq!(format_of(run), Some(ENGLISH_APART), "{runs:?}");
     }
 }
 
 /// A download at a set quality of a master whose audio sits in
 /// renditions of its own gets the master, the quality as yt-dlp's
-/// resolution sort and the dub's audio — not one variant, whose
-/// segments carry no audio at all.
+/// resolution sort and the dub's audio, fetched apart — not one
+/// variant, whose segments carry no audio at all.
 #[tokio::test]
 async fn a_set_quality_dub_download_keeps_the_audio() {
     let mock = serving_the_master().await;
@@ -243,6 +307,12 @@ async fn a_set_quality_dub_download_keeps_the_audio() {
     let dest = tempfile::tempdir().expect("dest");
     let log = td.path().join("calls.log");
     stage_tool(bin.path(), "yt-dlp", &recording(&log));
+    // The ffmpeg that joins the parts yt-dlp fetches apart.
+    stage_tool(
+        bin.path(),
+        "ffmpeg",
+        &recording(&td.path().join("ffmpeg.log")),
+    );
     let args: DownloadArgs = serde_json::from_value(serde_json::json!({
         "title": "Dub Show",
         "episode": "1",
@@ -262,7 +332,7 @@ async fn a_set_quality_dub_download_keeps_the_audio() {
             .any(|w| w[0] == "-S" && w[1] == "res:720"),
         "{runs:?}"
     );
-    assert_eq!(format_of(&runs[0]), Some(ENGLISH_FIRST), "{runs:?}");
+    assert_eq!(format_of(&runs[0]), Some(ENGLISH_APART), "{runs:?}");
 }
 
 /// The ffmpeg fallback of a download at a set quality, from a master
@@ -306,4 +376,7 @@ async fn the_ffmpeg_fallback_keeps_a_set_quality() {
     assert!(!run
         .iter()
         .any(|a| a == "-discard:v:m:variant_bitrate:2800000"));
+    // And the dub's audio, the one the discards leave, is tagged
+    // English for the file.
+    assert_tagged_before_the_output(run, "eng");
 }

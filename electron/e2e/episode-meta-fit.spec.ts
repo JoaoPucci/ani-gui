@@ -40,6 +40,16 @@
  * the longest label ("Estreia em 28 de set.") breaks twice. Episodes 6 and 7, aired and
  * listed, give their length (6 is the one playing).
  *
+ * Each walk runs with the video sources' rollout switch off and on.
+ * With it on, episodes 8 and 9 say instead that they cannot be played
+ * right now, and what a click does ("Check again"). On a show's page
+ * that is two lines by design: the tile may grow by that second line
+ * and no more, and its words stay inside it. The player's card is too
+ * narrow for those words: it says one ("Unavailable"), in at most two
+ * lines, and its tooltip, which is also its description to a screen
+ * reader, keeps the whole sentence. In every card of the strip, no
+ * word is broken across lines, and a dot drawn is on its words' line.
+ *
  * Every API request is stubbed, but for the player's play and stream,
  * which run on the backend's replay of a seeded row (see real-play.ts).
  */
@@ -59,11 +69,15 @@ import {
 	topRated,
 	trending
 } from './fixtures/kitsu';
+import { SWITCH_STATES, expectSwitch, sourcesSwitch } from './flags-file';
 import { appWindow, launchPackagedApp, packagedBinary, stopApp, stopDeadApp } from './launch';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 import { answer } from './stubs';
 
 const LOCALES = ['en', 'pt-BR', 'es-419', 'ru'] as const;
+
+/** Each locale in each state of the video sources' rollout switch. */
+const CASES = SWITCH_STATES.flatMap((state) => LOCALES.map((locale) => ({ ...state, locale })));
 
 test.beforeAll(() => {
 	if (!existsSync(packagedBinary)) {
@@ -73,6 +87,14 @@ test.beforeAll(() => {
 
 /** The show: airing, twelve episodes. */
 const show = { ...continueKitsuMatch, status: 'current', episode_count: 12 };
+
+/** A message of the frontend's, in `locale`. */
+function message(locale: string, namespace: string, key: string): string {
+	const file = path.join(__dirname, '..', '..', 'frontend', 'messages', locale, `${namespace}.json`);
+	const text = (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>)[key];
+	if (typeof text !== 'string') throw new Error(`no ${namespace}.${key} in ${locale}`);
+	return text;
+}
 
 /** 28 September, next year: a month whose short name is long. */
 const AIRS_AT = Math.floor(Date.UTC(new Date().getUTCFullYear() + 1, 8, 28, 12) / 1000);
@@ -251,7 +273,10 @@ function row(tile: Locator) {
 			return {
 				size: parseFloat(getComputedStyle(words).fontSize),
 				lineSize: parseFloat(getComputedStyle(line).fontSize),
-				width: Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left)),
+				// Every line's words together: a label that wraps grows in its
+				// lines as much as in its widest one.
+				width: rects.reduce((sum, r) => sum + r.width, 0),
+				line: rects[0].height,
 				height: box.height,
 				rests: Math.max(...rects.map((r) => r.bottom)) - box.top,
 				// The box as drawn is the box as laid out. The laid-out size
@@ -282,7 +307,7 @@ function row(tile: Locator) {
 	});
 }
 
-async function launchShow(locale: string) {
+async function launchShow(locale: string, on: boolean) {
 	let pending: ElectronApplication | null = null;
 	return withColdLaunchRetry(
 		async () => {
@@ -299,10 +324,11 @@ async function launchShow(locale: string) {
 					XDG_DATA_HOME: path.join(tmp, 'data'),
 					ANI_GUI_UNATTENDED: '1'
 				},
-				{ profile: tmp }
+				{ profile: tmp, ...sourcesSwitch(tmp, on) }
 			);
 			pending = app;
 			const page = await appWindow(app);
+			await expectSwitch(page, on);
 			await page.route('**/api/**', async (r) => {
 				const p = new URL(r.request().url()).pathname;
 				const j = (body: unknown) =>
@@ -340,10 +366,10 @@ const WINDOWS = [
 	[960, 600]
 ] as const;
 
-for (const locale of LOCALES) {
-	test(`a show's episode tiles fit their meta line at every window (${locale})`, async () => {
+for (const { locale, on, label: switchLabel } of CASES) {
+	test(`a show's episode tiles fit their meta line at every window (${locale}${switchLabel})`, async () => {
 		test.setTimeout(240_000);
-		const { app, page } = await launchShow(locale);
+		const { app, page } = await launchShow(locale, on);
 		try {
 			for (const [width, height] of WINDOWS) {
 				await sizeViewport(page, width, height);
@@ -354,13 +380,22 @@ for (const locale of LOCALES) {
 				// The catalogue's count and the schedule are in.
 				await expect(tile(8)).toHaveClass(/ep-tile-recheck/, { timeout: 15_000 });
 				await expect(tile(10)).toHaveClass(/ep-tile-unaired/, { timeout: 15_000 });
+				// With the switch on, the episodes the catalogue does not list
+				// say they cannot be played right now, and what a click does,
+				// on two lines by design (`.ep-held-label`).
+				const held = (n: number) => on && (n === 8 || n === 9);
 				const plain: Record<number, number> = {};
 				for (const wider of [false, true]) {
 					await widerLetters(page, wider);
 					const at = `${locale}, ${width}x${height}${wider ? ', wider letters' : ''}`;
 					for (const n of [6, 7, 8, 9, 10, 11, 12]) {
 						await tile(n).scrollIntoViewIfNeeded();
-						await assertFits(tile(n), '.ep-meta', `${at}, a show's episode ${n}`);
+						await assertFits(
+							tile(n),
+							'.ep-meta',
+							`${at}, a show's episode ${n}`,
+							held(n) ? 2 : 1
+						);
 					}
 					// The mouse is put on a tile whose label is read, so a
 					// machine where nothing else hovers a tile reads one that
@@ -385,12 +420,24 @@ for (const locale of LOCALES) {
 						expect
 							.soft(label.size, `${where}: its label is the size of a tile's length`)
 							.toBe(length.size);
-						expect
-							.soft(label.height, `${where}: the tile is as tall as one that gives a length`)
-							.toBeCloseTo(length.height, 1);
-						expect
-							.soft(label.rests, `${where}: its label rests where a length does`)
-							.toBeCloseTo(length.rests, 1);
+						if (held(n)) {
+							// Its second line may make the tile taller, by no more
+							// than that line (and the gap above it), and its words
+							// stay inside the tile.
+							expect
+								.soft(label.height, `${where}: the tile grows by no more than one line`)
+								.toBeLessThanOrEqual(length.height + length.line + 2.5);
+							expect
+								.soft(label.rests, `${where}: its label ends inside the tile`)
+								.toBeLessThanOrEqual(label.height);
+						} else {
+							expect
+								.soft(label.height, `${where}: the tile is as tall as one that gives a length`)
+								.toBeCloseTo(length.height, 1);
+							expect
+								.soft(label.rests, `${where}: its label rests where a length does`)
+								.toBeCloseTo(length.rests, 1);
+						}
 						// The wider letters reached the words.
 						if (!wider) plain[n] = label.width;
 						else {
@@ -455,8 +502,8 @@ async function mediaServer(): Promise<{ origin: string; close: () => void }> {
 	return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
-for (const locale of LOCALES) {
-	test(`the player's episode cards fit their meta line at the smallest window (${locale})`, async () => {
+for (const { locale, on, label: switchLabel } of CASES) {
+	test(`the player's episode cards fit their meta line at the smallest window (${locale}${switchLabel})`, async () => {
 		test.setTimeout(150_000);
 		const media = await mediaServer();
 		try {
@@ -471,10 +518,11 @@ for (const locale of LOCALES) {
 					XDG_DATA_HOME: path.join(profile, 'data'),
 					ANI_GUI_UNATTENDED: '1'
 				},
-				{ profile }
+				{ profile, ...sourcesSwitch(profile, on) }
 			);
 			try {
 				const page = await appWindow(app);
+				await expectSwitch(page, on);
 				const play = await routeRealPlay(page, {
 					profile,
 					settings: { locale, use_custom_player_controls: true },
@@ -505,6 +553,42 @@ for (const locale of LOCALES) {
 						)
 						.toBeGreaterThanOrEqual(12);
 					await assertFits(card(n), '.ep-card-foot-num', `${locale}, the player's episode ${n}`);
+					// No word is broken across lines to fit the card.
+					expect
+						.soft(
+							await card(n)
+								.locator('.ep-card-foot-len')
+								.evaluate((el) => {
+									const range = document.createRange();
+									const broken: string[] = [];
+									const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+									for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+										const words = /\S+/g;
+										for (let w = words.exec(t.textContent!); w; w = words.exec(t.textContent!)) {
+											range.setStart(t, w.index);
+											range.setEnd(t, w.index + w[0].length);
+											const rows = new Set(
+												Array.from(range.getClientRects(), (r) => Math.round(r.top))
+											);
+											if (rows.size > 1) broken.push(w[0]);
+										}
+									}
+									return broken;
+								}),
+							`${locale}, the player's episode ${n}'s words: none broken across lines`
+						)
+						.toEqual([]);
+					if (on && (n === 8 || n === 9)) {
+						// One word on the card; the whole sentence where there
+						// is room for it.
+						const sentence = message(locale, 'detail', 'ep_held_tooltip');
+						await expect
+							.soft(card(n), `${locale}, the player's episode ${n}: its tooltip`)
+							.toHaveAttribute('title', sentence);
+						await expect
+							.soft(card(n), `${locale}, the player's episode ${n}: its description`)
+							.toHaveAccessibleDescription(sentence);
+					}
 					await assertFits(
 						card(n),
 						'.ep-card-foot-len',
@@ -520,20 +604,30 @@ for (const locale of LOCALES) {
 						const w = el.querySelector('.ep-card-foot-len');
 						if (!w) return { shown: false, apart: 0 };
 						const d = el.querySelector('.ep-card-foot-dot');
-						if (!d) {
-							const before = getComputedStyle(w, '::before').content;
-							return { shown: before.includes('·'), apart: 0 };
-						}
 						const range = document.createRange();
 						range.selectNodeContents(w);
 						const first = Array.from(range.getClientRects()).find((r) => r.width > 0);
+						if (!d) {
+							// Drawn before the words, the dot is on the line the
+							// words' box starts on: the first word has to be on it
+							// too, not on a line under a dot left alone.
+							const before = getComputedStyle(w, '::before').content;
+							return {
+								shown: before.includes('·'),
+								apart: first ? first.top - w.getBoundingClientRect().top : 0
+							};
+						}
 						const dr = d.getBoundingClientRect();
 						return {
 							shown: true,
 							apart: first ? Math.abs(dr.top + dr.height / 2 - (first.top + first.height / 2)) : 0
 						};
 					});
-					expect.soft(dot.shown, `${locale}, the player's episode ${n}: shows its dot`).toBe(true);
+					// A card that cannot be played says its one word without
+					// the dot, which beside it would wrap off on its own.
+					if (!(on && (n === 8 || n === 9))) {
+						expect.soft(dot.shown, `${locale}, the player's episode ${n}: shows its dot`).toBe(true);
+					}
 					expect
 						.soft(
 							dot.apart,

@@ -30,6 +30,8 @@ impl Served {
                         url,
                     })
                     .collect(),
+                // A stand-in's file is read by no resolve.
+                separate_audio: false,
                 read_from: Default::default(),
             },
             length_secs,

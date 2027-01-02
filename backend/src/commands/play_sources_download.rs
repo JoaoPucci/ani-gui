@@ -195,6 +195,7 @@ where
             master_url: stream.url,
             referer: stream.referer,
             subtitles: stream.subtitles,
+            separate_audio: stream.separate_audio,
         };
         let landed = super::download_episode_transfer::transfer_episode(
             state,
@@ -203,6 +204,7 @@ where
             quality,
             &path_env,
             &args.mode,
+            &dest,
             &mut on_progress,
         )
         .await?;

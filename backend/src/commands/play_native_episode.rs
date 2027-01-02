@@ -171,6 +171,7 @@ pub async fn resolve_episode<P: Provider + ?Sized>(
         // row, the session, the handoffs' argv and both downloads
         // share the one bound.
         subtitles: super::play_native_resolve::tracks_within_cap(stream.subtitles, wanted),
+        separate_audio: stream.separate_audio,
         slot: ep.number,
         tag: ep.number2.clone(),
         read_from: stream.read_from,
@@ -188,6 +189,9 @@ pub struct ResolvedEpisode {
     pub referer: Option<String>,
     /// The sidecar subtitle tracks the provider listed beside it.
     pub subtitles: Vec<SubtitleTrack>,
+    /// Whether the master names audio renditions with playlists of
+    /// their own ([`crate::scraper::provider::ResolvedStream`]).
+    pub separate_audio: bool,
     /// The row's integer `number` — the provider's own position for
     /// it.
     pub slot: u32,
