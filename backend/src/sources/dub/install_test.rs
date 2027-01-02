@@ -226,9 +226,8 @@ fn a_record_set_aside_whose_replacement_cannot_be_written_stays_in_place() {
     );
     assert!(
         lines.iter().map(|line| plain(line)).any(|line| {
-            line.contains("was not put in place")
-                && line.contains("step=remove a stale temporary file")
-                && line.contains("dub-self-check.json.tmp")
+            line.contains("could not replace the file")
+                && line.contains("dub-self-check.json.tmp step=clear an unfinished write ")
         }),
         "the refusal names the temporary file its step acted on: {lines:?}"
     );
@@ -455,14 +454,14 @@ fn plain(line: &str) -> String {
 }
 
 /// Whether `lines` hold a refused write of the file named `name`, at
-/// the rename, saying whether it was read-only.
+/// the rename, saying whether it was read-only. The fields are matched
+/// side by side, so the record's name does not match its `.tmp`.
 fn refused(lines: &[String], name: &str, read_only: bool) -> bool {
-    lines.iter().map(|line| plain(line)).any(|line| {
-        line.contains("was not put in place")
-            && line.contains(name)
-            && line.contains("step=rename")
-            && line.contains(&format!("read_only={read_only}"))
-    })
+    let fields = format!("{name} step=rename read_only={read_only} ");
+    lines
+        .iter()
+        .map(|line| plain(line))
+        .any(|line| line.contains("could not replace the file") && line.contains(&fields))
 }
 
 /// A write refused is logged with the file's path, the step that
@@ -489,7 +488,7 @@ fn a_refused_write_is_logged_with_its_path_step_and_reason() {
         lines
             .iter()
             .map(|line| plain(line))
-            .any(|line| line.contains("was not put in place") && line.contains("error=")),
+            .any(|line| line.contains("could not replace the file") && line.contains("error=")),
         "with the reason: {lines:?}"
     );
     assert!(
@@ -500,11 +499,12 @@ fn a_refused_write_is_logged_with_its_path_step_and_reason() {
         "a set-aside refused is not said to have kept the record aside, nor the record unread: {lines:?}"
     );
     assert!(
-        lines
-            .iter()
-            .map(|line| plain(line))
-            .any(|line| line.contains("could not be set aside")),
-        "the set-aside said refused: {lines:?}"
+        lines.iter().map(|line| plain(line)).any(|line| {
+            line.contains("could not be set aside")
+                && line.contains("error=rename at ")
+                && line.contains("dub-self-check.json.bad: ")
+        }),
+        "the set-aside said refused, with the step and the file: {lines:?}"
     );
 }
 

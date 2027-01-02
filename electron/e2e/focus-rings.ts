@@ -152,7 +152,7 @@
  *
  * A forced-colours theme (a Windows contrast theme) drops every box
  * shadow, so there a ring must be an outline. With the theme emulated,
- * a last test walks Home, a show's page (also with an episode typed),
+ * one test walks Home, a show's page (also with an episode typed),
  * Settings and Search at the desktop size, and the state tests walk their screens again: every
  * stop must show an outline the eye can see (its own or its chip's on
  * a visible control, or one its focus draws on an element inside,
@@ -231,6 +231,22 @@
  * and has the edge of an episode beside it; before it is focused, it
  * pulses. No other animation is read: the playing card's flag breathes
  * in the show's colour whether or not the card has focus.
+ *
+ * This module holds the walks and what they read; the tests that run
+ * them are four spec files, named for what they walk:
+ * app-pages-focus-rings.spec.ts (the four pages at every size, with
+ * the video sources switched off and on, the episode field, About and
+ * Account, and the forced-colours walk),
+ * franchise-focus-rings.spec.ts (the watch-order strip and the
+ * franchise page), home-focus-rings.spec.ts (Continue Watching with
+ * its link dialog, the update and download dialogs, the download bar
+ * and list, the hand-off card and the hero's states) and
+ * player-focus-rings.spec.ts (the player, the Up next card, the failed
+ * resume's and play's overlays, the player's error and the search
+ * page's paging button). CI shards the suite by test count, whole files
+ * in path order, so where a file falls depends on its name and on how
+ * many tests come before it; as one file these walks took about eight
+ * minutes of a single shard (docs/testing.md).
  */
 import { type CDPSession, type ElectronApplication, type Page } from '@playwright/test';
 import { expect, test } from './policy-guard';
@@ -254,27 +270,21 @@ import {
 	appWindow,
 	cardLinesAnswer,
 	launchPackagedApp,
-	packagedBinary,
 	stopApp,
 	stopDeadApp
 } from './launch';
+import { expectSwitch, sourcesSwitch } from './flags-file';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 import { answer } from './stubs';
 import { composite, contrastRatio, type Rgb } from '../../frontend/tests/lint/contrast';
 
-test.beforeAll(() => {
-	if (!existsSync(packagedBinary)) {
-		throw new Error(`prereq missing: ${packagedBinary}\nrun: cd electron && pnpm run package:e2e`);
-	}
-});
-
 /** Enough shows that a row of them overflows its strip at the widest
  *  size walked, so the keyboard scrolls the strip to reach its cards. */
-const manyTopRated = Array.from({ length: 14 }, (_, i) =>
+export const manyTopRated = Array.from({ length: 14 }, (_, i) =>
 	i === 0 ? topRated[0] : { ...topRated[0], id: `${topRated[0].id}${i}` }
 );
 
-async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
+async function launchOnce(onLaunch: (app: ElectronApplication) => void, on: boolean) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-focus-rings-${process.pid}-${Date.now()}`);
 	fs.mkdirSync(tmp, { recursive: true });
 	const app = await launchPackagedApp(
@@ -286,10 +296,11 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 			XDG_DATA_HOME: path.join(tmp, 'data'),
 			ANI_GUI_UNATTENDED: '1'
 		},
-		{ profile: tmp }
+		{ profile: tmp, ...sourcesSwitch(tmp, on) }
 	);
 	onLaunch(app);
 	const page = await appWindow(app);
+	await expectSwitch(page, on);
 
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
@@ -331,6 +342,10 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 		if (p === '/api/kitsu/search') return j([]);
 		if (p === '/api/kitsu/search/page') return j({ hits: manyTopRated, next_offset: null });
 		if (p.startsWith('/api/play/stream')) return answer(r, { status: 503 });
+		// With the switch on, Settings lists the sources the backend reads
+		// from the scratch profile; nothing presses a check, so no site is
+		// asked.
+		if (p === '/api/sources') return r.continue();
 		return j(null);
 	});
 
@@ -341,13 +356,15 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 	return { app, page };
 }
 
-async function launch() {
+/** Launches the app with the video sources' rollout switch `on`, or
+ *  off, the released app. */
+export async function launch(on = false) {
 	let pending: ElectronApplication | null = null;
 	return withColdLaunchRetry(
 		async () => {
 			const launched = await launchOnce((app) => {
 				pending = app;
-			});
+			}, on);
 			pending = null;
 			return launched;
 		},
@@ -366,7 +383,7 @@ async function launch() {
 const sessions = new WeakMap<Page, CDPSession>();
 
 /** Lays the page out at `width` × `height` (see home-pill-fit.spec.ts). */
-async function sizeViewport(page: Page, width: number, height: number) {
+export async function sizeViewport(page: Page, width: number, height: number) {
 	let cdp = sessions.get(page);
 	if (!cdp) {
 		cdp = await page.context().newCDPSession(page);
@@ -382,7 +399,7 @@ async function sizeViewport(page: Page, width: number, height: number) {
 }
 
 /** Lays the page out at the window's own size again. */
-async function clearViewport(page: Page) {
+export async function clearViewport(page: Page) {
 	const cdp = sessions.get(page);
 	if (cdp) await cdp.send('Emulation.clearDeviceMetricsOverride');
 	await page.evaluate(
@@ -401,7 +418,7 @@ interface Clip {
 	name: string;
 	box: Box;
 }
-interface Stop {
+export interface Stop {
 	/** How the control reads in a failure message. */
 	name: string;
 	/** The control's own ring, or null when it draws none. */
@@ -992,7 +1009,7 @@ function settled(page: Page): Promise<void> {
 
 /** Resolves once every animation and transition on the page has run
  *  out, or after a second: a hovered row fades its fill in. */
-function still(page: Page): Promise<void> {
+export function still(page: Page): Promise<void> {
 	return page.evaluate(() =>
 		Promise.race([
 			Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))),
@@ -1438,7 +1455,7 @@ let coveredShots = 0;
  *  page's first Tab enters it at the top; its first Shift+Tab, at the
  *  bottom. Inside a dialog (`fresh: false`) the walk starts from where
  *  focus is, since a click outside would close it. */
-async function walk(
+export async function walk(
 	page: Page,
 	key: 'Tab' | 'Shift+Tab' | 'ArrowDown' | 'ArrowUp',
 	{
@@ -1621,7 +1638,7 @@ function assertAppRing(s: Stop, where: string) {
 	}
 }
 
-function assertStops(
+export function assertStops(
 	stops: Stop[],
 	at: string,
 	required: readonly Kind[],
@@ -1766,7 +1783,7 @@ function readPill(page: Page) {
  *  ring's two bands. The page sets a colour of the show's that is not
  *  the app's, or the reads could not tell. Ends with the field empty
  *  and nothing focused. */
-async function assertFieldEdge(page: Page, at: string) {
+export async function assertFieldEdge(page: Page, at: string) {
 	const field = page.locator('input.jump-input').first();
 	await field.scrollIntoViewIfNeeded();
 	await page.mouse.move(1, 1);
@@ -1822,7 +1839,7 @@ async function assertFieldEdge(page: Page, at: string) {
  *  it (null: the target itself). The element the highlight is drawn on
  *  runs no animation and has no hard-edged band of its own; where that
  *  is the focused element, its shadow is the app's ring and no more. */
-async function assertJumpedRing(page: Page, at: string, target: string, drawn: string | null) {
+export async function assertJumpedRing(page: Page, at: string, target: string, drawn: string | null) {
 	// A highlight left by an earlier jump runs out first: jumping to the
 	// episode already highlighted does not start its seconds again.
 	await expect(page.locator('li.ep-highlight')).toHaveCount(0, { timeout: 10_000 });
@@ -1908,14 +1925,14 @@ async function assertJumpedRing(page: Page, at: string, target: string, drawn: s
 	}
 }
 
-const views = [
+export const views = [
 	{ label: 'smallest', width: 960, height: 600 },
 	{ label: 'desktop', width: 1440, height: 900 }
 ] as const;
 
 /** Under the mouse, a hover style must neither replace a control's
  *  ring nor add a second one. */
-function assertHovered(stops: Stop[], at: string) {
+export function assertHovered(stops: Stop[], at: string) {
 	for (const s of stops) {
 		const where = `${at}: ${s.name} ${JSON.stringify(s)}`;
 		expect.soft(s.hovering, `${where}: is under the mouse`).toBe(true);
@@ -1931,7 +1948,7 @@ function assertHovered(stops: Stop[], at: string) {
 
 /** In a forced-colours theme, which drops every box shadow: every stop
  *  shows an outline, whole, and a window button only on its chip. */
-function assertForced(
+export function assertForced(
 	stops: Stop[],
 	at: string,
 	required: readonly Kind[],
@@ -1975,7 +1992,7 @@ function assertForced(
 }
 
 /** Emulates a forced-colours theme, or none. */
-async function forcedColours(page: Page, on: boolean) {
+export async function forcedColours(page: Page, on: boolean) {
 	await page.emulateMedia({
 		reducedMotion: 'reduce',
 		forcedColors: on ? 'active' : 'none'
@@ -1984,8 +2001,10 @@ async function forcedColours(page: Page, on: boolean) {
 }
 
 /** The pages every walk covers, each with how to reach it from Home
- *  and the controls it must reach. */
-function pagesOf(page: Page) {
+ *  and the controls it must reach. With the video sources switched on,
+ *  Settings holds the sources' list too, its switches and its Check
+ *  now. */
+export function pagesOf(page: Page, on = false) {
 	return [
 		{
 			label: 'home',
@@ -2026,7 +2045,9 @@ function pagesOf(page: Page) {
 		},
 		{
 			label: 'settings',
-			need: [],
+			need: on
+				? ['[data-testid="sources-check-on"]', 'li[data-source] input[type="checkbox"]']
+				: [],
 			required: ['winctl', 'brand', 'nav', 'rail-foot', 'seg'],
 			go: async () => {
 				await page.locator('a.nav-link[href$="/settings"]').click();
@@ -2034,6 +2055,10 @@ function pagesOf(page: Page) {
 				await expect(page.locator('select.select-input').first()).toBeVisible({
 					timeout: 15_000
 				});
+				if (on) {
+					await expect(page.locator('li[data-source]')).toHaveCount(3, { timeout: 15_000 });
+					await expect(page.locator('[data-testid="sources-check-on"]')).toBeVisible();
+				}
 			}
 		},
 		{
@@ -2056,96 +2081,9 @@ function pagesOf(page: Page) {
 	] as const;
 }
 
-test('every focus ring is drawn once and whole', async () => {
-	test.setTimeout(240_000);
-	const testInfo = test.info();
-	const { app, page } = await launch();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await expect(page.locator('.winctl-btn')).toHaveCount(3, {
-			timeout: 15_000
-		});
-		const pages = pagesOf(page);
-		for (const maximized of [false, true]) {
-			await app.evaluate(({ BrowserWindow }, max) => {
-				const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible());
-				if (max) win?.maximize();
-				else win?.unmaximize();
-			}, maximized);
-			// The button the window shows for its state: Restore when
-			// maximized. A display with no window manager (CI's Xvfb) cannot
-			// maximize, and that pass is then said, not walked.
-			const state = page.locator('.winctl-btn').nth(1);
-			const label = maximized ? /restore/i : /maximize/i;
-			const reached = await expect
-				.poll(() => state.getAttribute('aria-label'), { timeout: 5_000 })
-				.toMatch(label)
-				.then(() => true)
-				.catch(() => false);
-			if (!reached) {
-				testInfo.annotations.push({
-					type: 'skipped',
-					description: `the window could not be ${maximized ? 'maximized' : 'restored'} here`
-				});
-				continue;
-			}
-			// Maximized, the page is laid out at the window's own size, with
-			// no size set from DevTools.
-			const sizes = maximized ? [{ label: 'own-size', width: 0, height: 0 }] : views;
-			for (const view of sizes) {
-				if (maximized) await clearViewport(page);
-				else await sizeViewport(page, view.width, view.height);
-				testInfo.annotations.push({
-					type: 'topbar',
-					description: `${view.label}${maximized ? ', maximized' : ''}: ${await page.evaluate(
-						() =>
-							`window ${window.innerWidth}x${window.innerHeight}, topbar ${document.querySelector('.topbar')?.getBoundingClientRect().height}px`
-					)}`
-				});
-				for (const p of pages) {
-					await page.locator('a.brand').click();
-					await p.go();
-					// Settled: the route's content is on show, so the focus reset
-					// a navigation makes has happened, and two frames have drawn.
-					await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
-					await page.evaluate(
-						() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-					);
-					const at = `${p.label}, ${view.label}${maximized ? ', maximized' : ''}`;
-					for (const key of ['Tab', 'Shift+Tab'] as const) {
-						// At the desktop size the walk forward also rests the
-						// mouse on every stop: a hover style must not replace
-						// or double the ring.
-						const hovered: Stop[] = [];
-						const covered: string[] = [];
-						const underMouse = !maximized && view.label === 'desktop' && key === 'Tab';
-						const stops = await walk(page, key, {
-							selectors: p.need,
-							hovered: underMouse ? hovered : undefined,
-							covered: underMouse ? covered : undefined
-						});
-						testInfo.annotations.push({
-							type: 'stops',
-							description: `${at}, ${key}: ${stops.map((s) => s.name).join(' | ')}`
-						});
-						assertStops(stops, `${at}, ${key}`, p.required, p.need);
-						if (underMouse) {
-							assertHovered(hovered, `${at}, under the mouse`);
-							expect.soft(covered, `${at}: nothing covers a ring`).toEqual([]);
-						}
-					}
-					if (p.label === 'home') await shoot(page, `${view.label}${maximized ? '-max' : ''}`);
-				}
-			}
-		}
-	} finally {
-		await stopApp(app);
-	}
-});
-
 /** Shots of the window buttons and the rail's mark, each focused from
  *  the keyboard. */
-async function shoot(page: Page, suffix: string) {
+export async function shoot(page: Page, suffix: string) {
 	const testInfo = test.info();
 	const focusByKeys = async (selector: string) => {
 		await page.mouse.click(1, 1);
@@ -2174,9 +2112,9 @@ async function shoot(page: Page, suffix: string) {
 }
 
 /** One row, which Continue Watching guesses: it records no show. */
-const guessedHistory = [{ id: 'allmanga-test-show', ep_no: '5', title: 'Continue Test Show' }];
+export const guessedHistory = [{ id: 'allmanga-test-show', ep_no: '5', title: 'Continue Test Show' }];
 
-const continueEpisodes = Array.from({ length: 12 }, (_, i) => ({
+export const continueEpisodes = Array.from({ length: 12 }, (_, i) => ({
 	...continueKitsuEpisode6,
 	id: `ep-${i + 1}`,
 	number: i + 1,
@@ -2185,14 +2123,14 @@ const continueEpisodes = Array.from({ length: 12 }, (_, i) => ({
 }));
 
 /** A message from the shipped English catalogue. */
-function message(file: string, key: string): string {
+export function message(file: string, key: string): string {
 	const p = path.resolve(__dirname, '../../frontend/messages/en', `${file}.json`);
 	return JSON.parse(fs.readFileSync(p, 'utf8'))[key] as string;
 }
 
 /** Mounts the first page again, so it asks through the stubs in place
  *  now (see home-continue.spec.ts). */
-async function remount(page: Page) {
+export async function remount(page: Page) {
 	const url = page.url();
 	await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
 	await page.goto('about:blank');
@@ -2201,7 +2139,7 @@ async function remount(page: Page) {
 
 /** Replaces the page's EventSource with one that stays open and says
  *  nothing: a download started then stays in flight. */
-async function silentStreams(page: Page) {
+export async function silentStreams(page: Page) {
 	await page.evaluate(() => {
 		class SilentSource {
 			readonly url: string;
@@ -2218,247 +2156,6 @@ async function silentStreams(page: Page) {
 		(window as unknown as { EventSource: unknown }).EventSource = SilentSource;
 	});
 }
-
-test('the rings on Continue Watching, its link dialog, a toast, the update badge and the download bar are drawn once and whole', async () => {
-	test.setTimeout(240_000);
-	const { app, page } = await launch();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await sizeViewport(page, 1440, 900);
-		// A sign-in the keyring holds that ran out with no way to renew
-		// it: the app pins a toast that offers to sign in again.
-		await app.evaluate(({ ipcMain }) => {
-			ipcMain.removeHandler('ani-gui:account:get-token');
-			ipcMain.handle('ani-gui:account:get-token', (_e, provider: string) =>
-				provider === 'anilist'
-					? {
-							ok: true,
-							payload: {
-								access_token: 'expired',
-								refresh_token: null,
-								expires_at_epoch_s: 1,
-								user_id: '1',
-								username: 'tester',
-								avatar_url: null
-							}
-						}
-					: { ok: false, kind: 'not_found' }
-			);
-		});
-		await page.route('**/api/**', async (r) => {
-			const p = new URL(r.request().url()).pathname;
-			const j = (body: unknown) =>
-				answer(r, {
-					status: 200,
-					contentType: 'application/json',
-					body: JSON.stringify(body)
-				});
-			if (p === '/api/history') return j(guessedHistory);
-			if (p === '/api/history/card-lines') {
-				return j(cardLinesAnswer(r.request().postDataJSON()));
-			}
-			if (p === '/api/watched-at') return j({ [guessedHistory[0].id]: 1_700_000_000 });
-			// A mapping no play stored: the card's show is a guess.
-			if (p.endsWith('/played')) return j(null);
-			if (p.startsWith('/api/allmanga-kitsu-map/')) return j(continueKitsuMatch.id);
-			if (p === `/api/kitsu/anime/${continueKitsuMatch.id}`) return j(continueKitsuMatch);
-			if (p === `/api/kitsu/episodes/${continueKitsuMatch.id}`) return j(continueEpisodes);
-			if (p.startsWith('/api/title-match')) return j(null);
-			if (p === '/api/history/link-verdict') return j({ offer: 'guess', kept: false });
-			if (p === '/api/history/link-group') return j([guessedHistory[0].id]);
-			if (p === '/api/history/link-candidates') {
-				return j(manyTopRated.slice(0, 6).map((ref) => ({ ref, current: false, warnings: [] })));
-			}
-			if (p.startsWith('/api/update-check')) {
-				return j({
-					tag: 'v99.0.0',
-					name: 'v99.0.0',
-					url: 'https://github.com/JoaoPucci/ani-gui/releases/tag/v99.0.0',
-					publishedAt: '2026-01-01T00:00:00Z',
-					body: 'Notes on the release.'
-				});
-			}
-			// Every download request is stubbed: nothing is written there.
-			if (p === '/api/download/default-dir') {
-				return j(path.join(os.tmpdir(), 'ani-gui-e2e-downloads'));
-			}
-			return r.fallback();
-		});
-		await remount(page);
-		await silentStreams(page);
-
-		const resume = page.locator('.resume-link').first();
-		await expect(resume).toBeVisible({ timeout: 15_000 });
-		await expect(page.locator('.update-badge')).toBeVisible({
-			timeout: 15_000
-		});
-		await expect(page.locator('.toast .action')).toBeVisible({
-			timeout: 15_000
-		});
-		await page.evaluate(
-			() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-		);
-		const homeNeeds = [
-			'.resume-link',
-			'.resume-delete',
-			'.update-badge',
-			'.toast .action',
-			'.toast .dismiss'
-		];
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `home with Continue Watching${forced ? ', forced colours' : ''}, ${key}`;
-				// Forward, the walk also rests the mouse on every stop.
-				const hovered: Stop[] = [];
-				const covered: string[] = [];
-				const underMouse = !forced && key === 'Tab';
-				const stops = await walk(page, key, {
-					selectors: homeNeeds,
-					hovered: underMouse ? hovered : undefined,
-					covered: forced ? undefined : covered
-				});
-				if (forced) assertForced(stops, at, ['brand'], homeNeeds);
-				else assertStops(stops, at, ['brand'], homeNeeds);
-				if (underMouse) assertHovered(hovered, `${at}, under the mouse`);
-				expect.soft(covered, `${at}: nothing covers a ring`).toEqual([]);
-			}
-		}
-		await forcedColours(page, false);
-
-		// The update dialog, opened from the badge: its notes, which
-		// scroll and so take a tab stop, and its two buttons.
-		await page.locator('.update-badge').focus();
-		await page.keyboard.press('Enter');
-		const updates = page.getByRole('dialog');
-		await expect(updates.locator('.dlg-btn').first()).toBeVisible({ timeout: 15_000 });
-		const updateNeeds = ['.update-dialog-body', '.dlg-btn', '.dlg-btn-primary'];
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `the update dialog${forced ? ', forced colours' : ''}, ${key}`;
-				const stops = await walk(page, key, { selectors: updateNeeds, fresh: false });
-				if (forced) assertForced(stops, at, [], updateNeeds, 3);
-				else assertStops(stops, at, [], updateNeeds, 3);
-			}
-		}
-		await forcedColours(page, false);
-		await page.keyboard.press('Escape');
-		await expect(updates).toBeHidden();
-
-		// The link dialog, opened from the card's pill.
-		await resume.focus();
-		await page.keyboard.press('Enter');
-		const dialog = page.getByRole('dialog');
-		await expect(dialog).toBeVisible();
-		await expect(dialog.locator('.ls-row').first()).toBeVisible({
-			timeout: 15_000
-		});
-		await page.keyboard.press('Tab');
-		await page.keyboard.press('Shift+Tab');
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `the link dialog${forced ? ', forced colours' : ''}, ${key}`;
-				const stops = await walk(page, key, {
-					selectors: ['.ls-row'],
-					fresh: false
-				});
-				if (forced) assertForced(stops, at, [], ['.ls-row']);
-				else assertStops(stops, at, [], ['.ls-row']);
-			}
-		}
-		await forcedColours(page, false);
-		await page.keyboard.press('Escape');
-		await expect(dialog).toBeHidden();
-
-		// A download in flight shows the bar along the window's bottom.
-		await page.locator(`a[href$="/anime/${topRated[0].id}"]`).first().click();
-		await expect.poll(() => page.url()).toContain(`/anime/${topRated[0].id}`);
-		const download = page.getByRole('button', {
-			name: message('detail', 'download_button'),
-			exact: true
-		});
-		await expect(download).toBeEnabled({ timeout: 15_000 });
-		await download.click();
-		const dlDialog = page.getByRole('dialog');
-		await expect(dlDialog).toBeVisible();
-		// The download dialog's fields, before it is confirmed.
-		await expect(dlDialog.locator('.dl-input').first()).toBeVisible({ timeout: 15_000 });
-		// The mouse opened it: a key press makes the focus the keyboard's.
-		await page.keyboard.press('Tab');
-		await page.keyboard.press('Shift+Tab');
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `the download dialog${forced ? ', forced colours' : ''}, ${key}`;
-				const stops = await walk(page, key, { selectors: ['.dl-input'], fresh: false });
-				if (forced) assertForced(stops, at, [], ['.dl-input'], 2);
-				else assertStops(stops, at, [], ['.dl-input'], 2);
-			}
-		}
-		await forcedColours(page, false);
-		// A range whose first episode is none: the field is marked wrong.
-		const modes = dlDialog.locator('.dl-mode-btn');
-		await modes.nth(1).click();
-		await dlDialog.locator('.dl-input-num').first().fill('0');
-		await expect(dlDialog.locator('.dl-input-error').first()).toBeVisible();
-		await page.keyboard.press('Tab');
-		await page.keyboard.press('Shift+Tab');
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `the download dialog, a field marked wrong${forced ? ', forced colours' : ''}, ${key}`;
-				const stops = await walk(page, key, { selectors: ['.dl-input-error'], fresh: false });
-				if (forced) assertForced(stops, at, [], ['.dl-input-error'], 2);
-				else assertStops(stops, at, [], ['.dl-input-error'], 2);
-			}
-		}
-		await forcedColours(page, false);
-		await modes.first().click();
-		await dlDialog.getByRole('button', { name: message('download', 'button_confirm') }).click();
-		await expect(page.locator('.dl-bar-cancel')).toBeVisible({
-			timeout: 15_000
-		});
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `a show's page with a download${forced ? ', forced colours' : ''}, ${key}`;
-				const stops = await walk(page, key, { selectors: ['.dl-bar-cancel'] });
-				if (forced) assertForced(stops, at, [], ['.dl-bar-cancel']);
-				else assertStops(stops, at, [], ['.dl-bar-cancel']);
-			}
-		}
-		await forcedColours(page, false);
-
-		// The download list, opened from the topbar: its rows clip what
-		// overflows them. It is a menu: the arrow keys move through its
-		// actions and wrap, and Tab leaves it (and closes it), so each
-		// walk opens it again.
-		const openList = async () => {
-			await page.locator('.dl-dock-trigger').focus();
-			if (!(await page.locator('.dl-dock-pop').isVisible())) await page.keyboard.press('Enter');
-			await expect(page.locator('.dl-dock-pop')).toBeVisible();
-			await page.locator('.dl-row-act').first().focus();
-		};
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['ArrowDown', 'ArrowUp'] as const) {
-				await openList();
-				const at = `the download list${forced ? ', forced colours' : ''}, ${key}`;
-				const stops = await walk(page, key, {
-					selectors: ['.dl-row-act'],
-					fresh: false
-				});
-				// One download in flight: its one action is the whole list.
-				if (forced) assertForced(stops, at, [], ['.dl-row-act'], 1);
-				else assertStops(stops, at, [], ['.dl-row-act'], 1);
-			}
-		}
-	} finally {
-		await stopApp(app);
-	}
-});
 
 /** The backend's recorded watch-order answers for the acceptance
  *  scenarios (tests/fixtures/watch-order/scenarios), by the case's name. */
@@ -2510,7 +2207,7 @@ function withPosters<T>(answer: T): T {
 }
 
 /** Answers every image request with `posterPng`. */
-async function servePosters(page: Page) {
+export async function servePosters(page: Page) {
 	await page.route('**/api/image**', (r) =>
 		answer(r, { status: 200, contentType: 'image/png', body: posterPng })
 	);
@@ -2520,25 +2217,25 @@ async function servePosters(page: Page) {
  *  the strip shows its tiles, the line for the entry being watched and
  *  the franchise link, and the franchise page resumes the entry being
  *  watched. Every entry carries a poster, and the posters load. */
-const stripShow = {
+export const stripShow = {
 	...topRated[0],
 	id: '42',
 	canonical_title: 'Saga: Second Arc'
 };
-const stripAnswer = withPosters(
+export const stripAnswer = withPosters(
 	scenarioAnswer(
 		'detail-watch-order-strip',
 		'keeps the franchise link beside the card for the entry being watched'
 	)
 );
-const franchiseAnswer = withPosters(
+export const franchiseAnswer = withPosters(
 	scenarioAnswer('franchise-page', 'resumes the title being watched, and says where it is')
 );
 /** A show whose franchise page cannot be read: it offers to try again. */
-const unreadShow = { ...stripShow, id: '43' };
+export const unreadShow = { ...stripShow, id: '43' };
 
 /** How a button looks at rest: what an outline button's style sets. */
-function buttonLook(page: Page, selector: string) {
+export function buttonLook(page: Page, selector: string) {
 	return page
 		.locator(selector)
 		.first()
@@ -2560,140 +2257,9 @@ function buttonLook(page: Page, selector: string) {
 		});
 }
 
-test("the rings on a show page's watch-order strip and its franchise page are drawn once and whole", async () => {
-	test.setTimeout(300_000);
-	const { app, page } = await launch();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await sizeViewport(page, 1440, 900);
-		await servePosters(page);
-		await page.route('**/api/**', async (r) => {
-			const p = new URL(r.request().url()).pathname;
-			const j = (body: unknown) =>
-				answer(r, {
-					status: 200,
-					contentType: 'application/json',
-					body: JSON.stringify(body)
-				});
-			if (p === '/api/kitsu/top-rated') return j([stripShow]);
-			if (p === `/api/kitsu/anime/${unreadShow.id}`) return j(unreadShow);
-			if (p.startsWith('/api/kitsu/anime/')) return j(stripShow);
-			if (p === `/api/watch-order/${stripShow.id}/show`) return j(stripAnswer);
-			if (p === `/api/watch-order/${stripShow.id}/franchise`) return j(franchiseAnswer);
-			if (p === `/api/watch-order/${unreadShow.id}/franchise`) return answer(r, { status: 503 });
-			// The walk's first hop foretells the strip.
-			if (p === `/api/kitsu/franchise/${stripShow.id}/first-hop`) return j({ signal: 'strip' });
-			return r.fallback();
-		});
-		await remount(page);
-
-		await page.locator(`a[href$="/anime/${stripShow.id}"]`).first().click();
-		await expect.poll(() => page.url()).toContain(`/anime/${stripShow.id}`);
-		await expect(page.locator('.trio .tile').first()).toBeVisible({
-			timeout: 15_000
-		});
-		// The stack's posters have loaded.
-		await expect(page.locator('.trio .stack .fan-card:not(.blank) img')).toHaveCount(3, {
-			timeout: 15_000
-		});
-		await expect
-			.poll(() =>
-				page
-					.locator('.trio .stack .fan-card img')
-					.evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).naturalWidth > 0))
-			)
-			.toBe(true);
-		// The show page's outline button, which the franchise page's retry
-		// button is drawn as.
-		const outline = await buttonLook(page, '.actions .btn-outline');
-		const stripNeeds = ['.trio .tile', '.trio .chip', '.trio .stack'];
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `the watch-order strip${forced ? ', forced colours' : ''}, ${key}`;
-				const hovered: Stop[] = [];
-				const covered: string[] = [];
-				const underMouse = !forced && key === 'Tab';
-				const stops = await walk(page, key, {
-					selectors: stripNeeds,
-					hovered: underMouse ? hovered : undefined,
-					covered: forced ? undefined : covered
-				});
-				if (forced) assertForced(stops, at, [], stripNeeds);
-				else assertStops(stops, at, [], stripNeeds);
-				if (underMouse) assertHovered(hovered, `${at}, under the mouse`);
-				expect.soft(covered, `${at}: nothing covers a ring`).toEqual([]);
-			}
-		}
-		await forcedColours(page, false);
-
-		// The franchise page, from the strip's poster stack.
-		await page.locator('.trio .stack').click();
-		await expect.poll(() => page.url()).toContain(`/anime/${stripShow.id}/franchise`);
-		// The page's own rows, which are links. The placeholder drawn while
-		// the answer is being read has rows of that class too, and they are
-		// not the page landing.
-		await expect(page.locator('a.story-row').first()).toBeVisible({
-			timeout: 15_000
-		});
-		// The row being watched sits between others, its fill under the
-		// ring of the row above it.
-		await expect(page.locator('li.here + li .story-row')).toHaveCount(1);
-		await expect(page.locator('li:has(+ li.here) .story-row')).toHaveCount(1);
-		const franchiseNeeds = ['.story-row', '.btn-glass'];
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `the franchise page${forced ? ', forced colours' : ''}, ${key}`;
-				const hovered: Stop[] = [];
-				const covered: string[] = [];
-				const underMouse = !forced && key === 'Tab';
-				const stops = await walk(page, key, {
-					selectors: franchiseNeeds,
-					hovered: underMouse ? hovered : undefined,
-					covered: forced ? undefined : covered
-				});
-				if (forced) assertForced(stops, at, [], franchiseNeeds);
-				else assertStops(stops, at, [], franchiseNeeds);
-				if (underMouse) assertHovered(hovered, `${at}, under the mouse`);
-				expect.soft(covered, `${at}: nothing covers a ring`).toEqual([]);
-			}
-		}
-		await forcedColours(page, false);
-
-		// A franchise page that could not be read offers to try again, with
-		// the app's outline button.
-		const url = new URL(page.url());
-		url.pathname = url.pathname.replace(`/anime/${stripShow.id}/`, `/anime/${unreadShow.id}/`);
-		await page.goto(url.toString(), { waitUntil: 'domcontentloaded' });
-		const retry = page.locator('.failed .btn-outline');
-		await expect(retry).toBeVisible({ timeout: 15_000 });
-		expect
-			.soft(await buttonLook(page, '.failed .btn-outline'), 'the retry button')
-			.toEqual(outline);
-		const retryNeeds = ['.failed .btn-outline'];
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			const at = `the franchise page, unread${forced ? ', forced colours' : ''}`;
-			const hovered: Stop[] = [];
-			const stops = await walk(page, 'Tab', {
-				selectors: retryNeeds,
-				hovered: forced ? undefined : hovered
-			});
-			if (forced) assertForced(stops, at, [], retryNeeds);
-			else {
-				assertStops(stops, at, [], retryNeeds);
-				assertHovered(hovered, `${at}, under the mouse`);
-			}
-		}
-	} finally {
-		await stopApp(app);
-	}
-});
-
 /** A server for the captions media fixture, standing in for a
  *  provider's CDN (see player-start.spec.ts). */
-async function mediaServer(): Promise<{ origin: string; close: () => void }> {
+export async function mediaServer(): Promise<{ origin: string; close: () => void }> {
 	const dir = path.join(__dirname, 'fixtures', 'captions');
 	const types: Record<string, string> = {
 		'.m3u8': 'application/vnd.apple.mpegurl',
@@ -2718,17 +2284,7 @@ async function mediaServer(): Promise<{ origin: string; close: () => void }> {
 	return { origin: `http://127.0.0.1:${port}`, close: () => server.close() };
 }
 
-test("the rings on the player's skip button and its guess note are drawn once and whole", async () => {
-	test.setTimeout(180_000);
-	const media = await mediaServer();
-	try {
-		await walkPlayer(media.origin);
-	} finally {
-		media.close();
-	}
-});
-
-async function walkPlayer(origin: string) {
+export async function walkPlayer(origin: string) {
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-focus-rings-player-'));
 	writeReplayConfig(profile, 'locale = "en"\n');
 	const app = await launchPackagedApp(
@@ -2853,7 +2409,7 @@ async function walkPlayer(origin: string) {
 /** The Continue card's show with its sixth episode as its last: the
  *  episode the card plays is the show's finale, so its end brings up the
  *  Up next card for what the franchise puts after it. */
-const finaleShow = { ...continueKitsuMatch, episode_count: 6 };
+export const finaleShow = { ...continueKitsuMatch, episode_count: 6 };
 /** The backend's recorded Up next answer for a scenario case, and the
  *  links its rows carry. */
 function upNextAnswer(name: string): { answer: unknown; hrefs: string[] } {
@@ -2883,7 +2439,7 @@ function upNextAnswer(name: string): { answer: unknown; hrefs: string[] } {
  *  The answers were recorded for another show (Kitsu id 42), so the
  *  chain's end links to that show's franchise page, not the played
  *  one's: the card draws what the backend answers, whichever show. */
-const upNextForms = [
+export const upNextForms = [
 	{
 		label: 'one entry',
 		...upNextAnswer('names the next entry once the video ends'),
@@ -2922,7 +2478,7 @@ const upNextForms = [
 
 /** Plays the finale with `form`'s answer, brings the Up next card up
  *  at the video's end and walks it. */
-async function walkUpNext(origin: string, form: (typeof upNextForms)[number]) {
+export async function walkUpNext(origin: string, form: (typeof upNextForms)[number]) {
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-focus-rings-up-next-'));
 	writeReplayConfig(profile, 'locale = "en"\n');
 	const app = await launchPackagedApp(
@@ -3019,358 +2575,3 @@ async function walkUpNext(origin: string, form: (typeof upNextForms)[number]) {
 		await stopApp(app);
 	}
 }
-
-test("the rings on the player's Up next card are drawn once and whole", async () => {
-	test.setTimeout(300_000);
-	const media = await mediaServer();
-	try {
-		for (const form of upNextForms) await walkUpNext(media.origin, form);
-	} finally {
-		media.close();
-	}
-});
-
-test("the rings on Continue Watching's hand-off card are drawn once and whole", async () => {
-	test.setTimeout(240_000);
-	const { app, page } = await launch();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await sizeViewport(page, 1440, 900);
-		// One row, played through the finale of a show a second season
-		// follows, which no row resumes: its card moves on to the season.
-		const row = { ...guessedHistory[0], ep_no: '6' };
-		const entry = (id: string, title: string, start: string, episodes: number) => ({
-			id,
-			title,
-			subtype: 'TV',
-			start,
-			episodes,
-			status: 'finished',
-			poster: null,
-			cover: null
-		});
-		const handoff = {
-			finished: entry(finaleShow.id, finaleShow.canonical_title, finaleShow.start_date, 6),
-			next: entry(`${finaleShow.id}-2`, `${finaleShow.canonical_title} Season 2`, '2025-01-10', 12)
-		};
-		await page.route('**/api/**', async (r) => {
-			const p = new URL(r.request().url()).pathname;
-			const j = (body: unknown) =>
-				answer(r, {
-					status: 200,
-					contentType: 'application/json',
-					body: JSON.stringify(body)
-				});
-			if (p === '/api/history') return j([row]);
-			if (p === '/api/history/card-lines') {
-				return j(cardLinesAnswer(r.request().postDataJSON()));
-			}
-			if (p === '/api/watched-at') return j({ [row.id]: 1_700_000_000 });
-			if (p.endsWith('/played')) return j(null);
-			if (p.startsWith('/api/allmanga-kitsu-map/')) return j(finaleShow.id);
-			if (p === `/api/kitsu/anime/${finaleShow.id}`) return j(finaleShow);
-			if (p === `/api/kitsu/episodes/${finaleShow.id}`) return j(continueEpisodes.slice(0, 6));
-			// The backend's hand-off from the show: on to its second season.
-			if (p === `/api/watch-order/${finaleShow.id}/handoff`) return j({ handoff });
-			// Which rows ask and which show a hand-off: the backend's own
-			// decision, over what Home has read.
-			if (p === '/api/watch-order/rail') return r.continue();
-			if (p.startsWith('/api/title-match')) return j(null);
-			// The source lists no episode past the sixth: the finale stands.
-			if (p === '/api/availability') {
-				return j({ available: true, episode_count: 6, extra_episodes: [] });
-			}
-			return r.fallback();
-		});
-		await remount(page);
-		await expect(page.locator('.handoff-card').first()).toBeVisible({
-			timeout: 15_000
-		});
-		const needs = ['.handoff-card'];
-		for (const forced of [false, true]) {
-			await forcedColours(page, forced);
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `home with a hand-off card${forced ? ', forced colours' : ''}, ${key}`;
-				const hovered: Stop[] = [];
-				const covered: string[] = [];
-				const underMouse = !forced && key === 'Tab';
-				const stops = await walk(page, key, {
-					selectors: needs,
-					hovered: underMouse ? hovered : undefined,
-					covered: forced ? undefined : covered
-				});
-				if (forced) assertForced(stops, at, ['brand'], needs);
-				else assertStops(stops, at, ['brand'], needs);
-				if (underMouse) assertHovered(hovered, `${at}, under the mouse`);
-				expect.soft(covered, `${at}: nothing covers a ring`).toEqual([]);
-			}
-		}
-	} finally {
-		await stopApp(app);
-	}
-});
-
-test("the episode field on a show's page marks focus with the app's ring alone", async () => {
-	test.setTimeout(120_000);
-	const { app, page } = await launch();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await sizeViewport(page, 1440, 900);
-		await page.locator(`a[href$="/anime/${topRated[0].id}"]`).first().click();
-		await expect.poll(() => page.url()).toContain(`/anime/${topRated[0].id}`);
-		await expect(page.locator('input.jump-input').first()).toBeVisible({ timeout: 15_000 });
-		await assertFieldEdge(page, "a show's page");
-		await assertJumpedRing(page, "a show's page", '.ep-tile', null);
-	} finally {
-		await stopApp(app);
-	}
-});
-
-test('the rings on the About and Account pages are drawn once and whole', async () => {
-	test.setTimeout(240_000);
-	const { app, page } = await launch();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await sizeViewport(page, 1440, 900);
-		const pages = [
-			{
-				label: 'about',
-				need: ['.donate-address', '.license-link'],
-				go: async () => {
-					await page.locator('a.rail-foot').click();
-					await expect.poll(() => page.url()).toContain('/about');
-					await expect(page.locator('.license-link').first()).toBeVisible({ timeout: 15_000 });
-				}
-			},
-			{
-				label: 'account',
-				need: ['.btn'],
-				go: async () => {
-					await page.locator('a.nav-link[href$="/account"]').click();
-					await expect.poll(() => page.url()).toContain('/account');
-					await expect(page.locator('button.btn').first()).toBeVisible({ timeout: 15_000 });
-				}
-			}
-		] as const;
-		for (const p of pages) {
-			await page.locator('a.brand').click();
-			await p.go();
-			await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
-			await page.evaluate(
-				() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-			);
-			for (const forced of [false, true]) {
-				await forcedColours(page, forced);
-				for (const key of ['Tab', 'Shift+Tab'] as const) {
-					const at = `${p.label}${forced ? ', forced colours' : ''}, ${key}`;
-					const stops = await walk(page, key, { selectors: p.need });
-					if (forced) assertForced(stops, at, ['brand', 'rail-foot'], p.need);
-					else assertStops(stops, at, ['brand', 'rail-foot'], p.need);
-				}
-			}
-			await forcedColours(page, false);
-		}
-	} finally {
-		await stopApp(app);
-	}
-});
-
-test("the rings on a failed resume's and a failed play's overlay, the player's error and the search page's paging button are drawn once and whole", async () => {
-	test.setTimeout(240_000);
-	const { app, page } = await launch();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await sizeViewport(page, 1440, 900);
-		const both = async (label: string, needs: readonly string[], least: number, fresh: boolean) => {
-			for (const forced of [false, true]) {
-				await forcedColours(page, forced);
-				for (const key of ['Tab', 'Shift+Tab'] as const) {
-					const at = `${label}${forced ? ', forced colours' : ''}, ${key}`;
-					const stops = await walk(page, key, { selectors: needs, fresh });
-					if (forced) assertForced(stops, at, [], needs, least);
-					else assertStops(stops, at, [], needs, least);
-				}
-			}
-			await forcedColours(page, false);
-		};
-		const toShow = async () => {
-			await page.locator('a.brand').click();
-			await page.locator(`a[href$="/anime/${topRated[0].id}"]`).first().click();
-			await expect.poll(() => page.url()).toContain(`/anime/${topRated[0].id}`);
-			await expect(page.locator('button.ep-tile').first()).toBeVisible({ timeout: 15_000 });
-		};
-
-		// A resume the launch's stubs refuse: Home says so in an overlay
-		// which, the card being a guess, offers the pick beside its
-		// dismiss. Opened from the keyboard, so its focus is the
-		// keyboard's.
-		await page.route('**/api/**', async (r) => {
-			const p = new URL(r.request().url()).pathname;
-			const j = (body: unknown) =>
-				answer(r, {
-					status: 200,
-					contentType: 'application/json',
-					body: JSON.stringify(body)
-				});
-			if (p === '/api/history') return j(guessedHistory);
-			if (p === '/api/history/card-lines') {
-				return j(cardLinesAnswer(r.request().postDataJSON()));
-			}
-			if (p === '/api/watched-at') return j({ [guessedHistory[0].id]: 1_700_000_000 });
-			// A mapping no play stored: the card's show is a guess.
-			if (p.endsWith('/played')) return j(null);
-			if (p.startsWith('/api/allmanga-kitsu-map/')) return j(continueKitsuMatch.id);
-			if (p === `/api/kitsu/anime/${continueKitsuMatch.id}`) return j(continueKitsuMatch);
-			if (p === `/api/kitsu/episodes/${continueKitsuMatch.id}`) return j(continueEpisodes);
-			if (p.startsWith('/api/title-match')) return j(null);
-			if (p === '/api/history/link-verdict') return j({ offer: 'guess', kept: false });
-			if (p === '/api/history/link-group') return j([guessedHistory[0].id]);
-			return r.fallback();
-		});
-		await remount(page);
-		const card = page.locator('button.resume-card').first();
-		await expect(card).toBeVisible({ timeout: 15_000 });
-		await expect(page.locator('.resume-link').first()).toBeVisible({ timeout: 15_000 });
-		await card.focus();
-		await page.keyboard.press('Enter');
-		const failedNeeds = ['[role="alertdialog"] .pick', '[role="alertdialog"] .dismiss'];
-		await expect(page.getByRole('alertdialog').locator('.pick')).toBeVisible({
-			timeout: 30_000
-		});
-		await both("a failed resume's overlay", failedNeeds, 2, false);
-		await page.keyboard.press('Escape');
-		await expect(page.getByRole('alertdialog')).toBeHidden();
-
-		// A play the launch's stubs refuse: the show's page says so in an
-		// overlay, whose one button dismisses it.
-		await toShow();
-		await page.locator('button.ep-tile').first().focus();
-		await page.keyboard.press('Enter');
-		const overlay = page.getByRole('alertdialog');
-		await expect(overlay.locator('.dismiss')).toBeVisible({ timeout: 30_000 });
-		await page.keyboard.press('Tab');
-		await both("a failed play's overlay", ['[role="alertdialog"] .dismiss'], 1, false);
-		await page.keyboard.press('Escape');
-		await expect(overlay).toBeHidden();
-
-		// A play that resolves to a stream nothing serves: the player's
-		// page comes up and says the stream failed, with its one action.
-		await page.route('**/api/play/stream*', (r) =>
-			answer(r, {
-				status: 200,
-				contentType: 'text/event-stream',
-				body: `event: done\ndata: ${JSON.stringify({
-					session_id: 'no-such-session',
-					upstream_url: 'about:blank',
-					referer: '',
-					subtitle_url: null,
-					episode: 1,
-					media_kind: 'Hls'
-				})}\n\n`
-			})
-		);
-		await page.locator('button.ep-tile').first().click();
-		await expect.poll(() => page.url(), { timeout: 30_000 }).toContain('/play/');
-		await expect(page.locator('.player-error-action')).toBeVisible({ timeout: 60_000 });
-		await both("the player's error", ['.player-error-action'], 4, true);
-
-		// A search narrowed to one type loads its next page only when
-		// asked: the button under the results.
-		await page.route('**/api/kitsu/search/page*', (r) =>
-			answer(r, {
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify({ hits: manyTopRated, next_offset: manyTopRated.length })
-			})
-		);
-		// Home first, and arrived: a search typed while the player's page
-		// is still leaving is overtaken by that navigation.
-		await page.locator('a.brand').click();
-		await expect.poll(() => page.url()).not.toContain('/play/');
-		await expect(page.locator('button.resume-card').first()).toBeVisible({ timeout: 15_000 });
-		const input = page.locator('input[type="search"]').first();
-		await input.fill('fullmetal');
-		await input.press('Enter');
-		await expect.poll(() => page.url()).toContain('/search');
-		await expect(page.locator('a.card-link').first()).toBeVisible({ timeout: 15_000 });
-		await page.locator('.chips[role="group"] .chip:not(.chip-clear)').first().click();
-		await expect(page.locator('.folio-action')).toBeVisible({ timeout: 15_000 });
-		await both('a search narrowed to a type', ['.folio-action'], 4, true);
-	} finally {
-		await stopApp(app);
-	}
-});
-
-test('in a forced-colours theme every focused control draws an outline', async () => {
-	test.setTimeout(240_000);
-	const { app, page } = await launch();
-	try {
-		// A contrast theme (Windows) drops every box shadow, so a ring
-		// drawn only as a shadow is not there; an outline is kept.
-		await forcedColours(page, true);
-		await sizeViewport(page, 1440, 900);
-		for (const p of pagesOf(page)) {
-			await page.locator('a.brand').click();
-			await p.go();
-			await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
-			for (const key of ['Tab', 'Shift+Tab'] as const) {
-				const at = `${p.label}, forced colours, ${key}`;
-				assertForced(await walk(page, key, { selectors: p.need }), at, p.required, p.need);
-			}
-		}
-	} finally {
-		await stopApp(app);
-	}
-});
-
-test("the hero's empty and failed states ring their button, under the mouse too", async () => {
-	test.setTimeout(180_000);
-	const { page, app } = await launch();
-	try {
-		await sizeViewport(page, 1440, 900);
-		type Route = Parameters<Parameters<Page['route']>[1]>[0];
-		const states = [
-			// Trending answered with no show to feature.
-			{
-				label: 'empty',
-				answer: (r: Route) =>
-					answer(r, {
-						status: 200,
-						contentType: 'application/json',
-						body: '[]'
-					})
-			},
-			// Trending did not answer.
-			{ label: 'failed', answer: (r: Route) => answer(r, { status: 503 }) }
-		];
-		for (const state of states) {
-			// The latest route answers first; every other request falls
-			// back to the launch's stubs.
-			await page.route('**/api/**', async (r) => {
-				const p = new URL(r.request().url()).pathname;
-				if (p === '/api/kitsu/trending-anilist') return state.answer(r);
-				return r.fallback();
-			});
-			await remount(page);
-			const cta = page.locator('.hero-empty .btn-primary');
-			await expect(cta).toBeVisible({ timeout: 15_000 });
-			for (const forced of [false, true]) {
-				await forcedColours(page, forced);
-				const at = `the hero, ${state.label}${forced ? ', forced colours' : ''}`;
-				const hovered: Stop[] = [];
-				const stops = await walk(page, 'Tab', {
-					selectors: ['.btn-primary'],
-					hovered: forced ? undefined : hovered
-				});
-				if (forced) assertForced(stops, at, ['brand'], ['.btn-primary']);
-				else {
-					assertStops(stops, at, ['brand'], ['.btn-primary']);
-					assertHovered(hovered, `${at}, under the mouse`);
-				}
-			}
-			await forcedColours(page, false);
-		}
-	} finally {
-		await stopApp(app);
-	}
-});

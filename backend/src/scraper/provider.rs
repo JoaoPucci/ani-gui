@@ -203,6 +203,13 @@ pub struct StreamSource {
     /// Sidecar subtitle tracks, outside the playlist. Empty for a
     /// provider whose subtitles ride inside the manifest.
     pub subtitles: Vec<SubtitleTrack>,
+    /// Whether the master, as the resolve's validating fetch read it,
+    /// names audio renditions with playlists of their own
+    /// ([`crate::scraper::hls::Selected`]); a download fetches such a
+    /// master's video and audio apart (`commands::download_split`).
+    /// `false` for a source no resolve has read yet: an embed's claim,
+    /// before [`crate::scraper::hls::stream_url`] validates it.
+    pub separate_audio: bool,
 }
 
 /// What an episode resolved to once a quality was selected: the URL
@@ -219,6 +226,10 @@ pub struct ResolvedStream {
     pub referer: Option<String>,
     /// Sidecar subtitle tracks, outside the playlist.
     pub subtitles: Vec<SubtitleTrack>,
+    /// Whether the master, as the fetch that validated it read it,
+    /// names audio renditions with playlists of their own
+    /// ([`crate::scraper::hls::Selected`]).
+    pub separate_audio: bool,
     /// The player page it was read from. Nothing a play decides by:
     /// what a debug build's player names its stream by
     /// ([`crate::scraper::play_origin`]).
@@ -313,6 +324,21 @@ pub trait Provider: Send + Sync {
     /// # Errors
     /// The master fetch's own failure, verbatim.
     async fn quality_stream_url(&self, source: &StreamSource, quality: &str) -> Result<String> {
+        self.quality_stream(source, quality)
+            .await
+            .map(|selected| selected.url)
+    }
+
+    /// [`Self::quality_stream_url`], with what the master's fetch found
+    /// ([`crate::scraper::hls::stream_url`]).
+    ///
+    /// # Errors
+    /// As [`Self::quality_stream_url`].
+    async fn quality_stream(
+        &self,
+        source: &StreamSource,
+        quality: &str,
+    ) -> Result<crate::scraper::hls::Selected> {
         crate::scraper::hls::stream_url(self, source, quality).await
     }
 
@@ -321,14 +347,15 @@ pub trait Provider: Send + Sync {
     /// playlist and the quality was selected from it, the rendition
     /// fetched when one was chosen. The default composes
     /// [`Provider::master_playlist_url`] and
-    /// [`Provider::quality_stream_url`]; a provider that lists several
+    /// [`Provider::quality_stream`], and carries what the master's fetch
+    /// found of its audio; a provider that lists several
     /// servers per episode overrides it so the validation happens
     /// inside its walk of the servers, where a dead server can be
     /// stepped over for the next.
     ///
     /// # Errors
     /// As [`Provider::master_playlist_url`] and
-    /// [`Provider::quality_stream_url`].
+    /// [`Provider::quality_stream`].
     async fn stream_for(
         &self,
         episode_id: u64,
@@ -336,11 +363,12 @@ pub trait Provider: Send + Sync {
         quality: &str,
     ) -> Result<ResolvedStream> {
         let source = self.master_playlist_url(episode_id, mode).await?;
-        let url = self.quality_stream_url(&source, quality).await?;
+        let selected = self.quality_stream(&source, quality).await?;
         Ok(ResolvedStream {
-            url,
+            url: selected.url,
             referer: source.referer,
             subtitles: source.subtitles,
+            separate_audio: selected.separate_audio,
             read_from: ReadFrom::default(),
         })
     }
@@ -389,6 +417,17 @@ pub trait Provider: Send + Sync {
     /// nothing to share it among ignores it, which is the default.
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         let _ = deadline;
+    }
+
+    /// Whether this provider's latest request failed before it reached
+    /// the site: its transport never sent the request
+    /// ([`crate::scraper::fetch::Fetch::last_attempt_unreached`]). A
+    /// walk of the show's names reads it right after a search fails,
+    /// and asks no further name of a site it could not reach. False
+    /// from a provider whose transport cannot tell, which is the
+    /// default.
+    fn last_attempt_unreached(&self) -> bool {
+        false
     }
 
     /// The server rows this client read since it was last asked, each

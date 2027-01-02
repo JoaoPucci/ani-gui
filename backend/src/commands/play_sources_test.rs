@@ -123,6 +123,7 @@ fn listed_row_served(row: &str, former: Option<&str>, unverified: bool) -> Resol
                     referer: None,
                     subtitles: Vec::new(),
                     read_from: Default::default(),
+                    separate_audio: false,
                 },
                 length_secs: None,
                 audio_languages: Vec::new(),

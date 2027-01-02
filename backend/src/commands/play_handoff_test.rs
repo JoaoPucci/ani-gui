@@ -29,6 +29,9 @@ fn state_for(td: &tempfile::TempDir, provider: &std::sync::Arc<TableProvider>) -
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     }
 }
@@ -174,6 +177,7 @@ fn launch_args_carry_the_resolves_sidecar_tracks() {
         unread_past: None,
         heard: None,
         read_from: Default::default(),
+        separate_audio: false,
     };
     let launch = super::play_handoff::launch_args_for(native, &args_for(), &cfg);
     assert_eq!(
@@ -205,6 +209,7 @@ fn launch_args_carry_the_resolves_referer() {
         unread_past: None,
         heard: None,
         read_from: Default::default(),
+        separate_audio: false,
     };
     let with = super::play_handoff::launch_args_for(
         native(Some("https://embed.example/")),
@@ -251,6 +256,7 @@ fn launch_args_lead_with_the_track_the_built_in_player_starts_on() {
         unread_past: None,
         heard: None,
         read_from: Default::default(),
+        separate_audio: false,
     };
     let launch = super::play_handoff::launch_args_for(native.clone(), &args_for(), &cfg);
     assert_eq!(

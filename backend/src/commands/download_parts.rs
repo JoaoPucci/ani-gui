@@ -5,6 +5,11 @@
 //! scratch, and what yt-dlp derives from it: the `.part`, a
 //! `.part-FragN` per fragment in flight, the `.ytdl` resume state —
 //! and a subtitle's scratch, is a file in `<destination>/.ani-gui-parts/`.
+//! The one exception is a destination whose working folder is past
+//! Windows' cap on a folder a process runs in: its transfer's files go
+//! in the working folder of a folder above it, up to and including the
+//! download folder the user chose, on the same volume
+//! ([`super::work_folder`]).
 //! The leading dot hides them on Linux and macOS; on Windows a dot
 //! hides nothing, and the folder carries the hidden attribute instead.
 //! What a download writes in the folder the user sees is the finished
@@ -30,7 +35,8 @@
 //!   download's files keep it.
 //! - A process that never unwinds — a crash, a kill, every quit on
 //!   Windows — leaves its files, and the operating system releases its
-//!   lock. The next transfer into the same destination sweeps them:
+//!   lock. The next transfer into the same destination sweeps them, as
+//!   does a deep transfer that writes in that working folder:
 //!   a key whose hold it can lock, or whose hold is gone, has no
 //!   writer. A volume that cannot lock at all keeps everything, since
 //!   nothing can prove a hold unheld.

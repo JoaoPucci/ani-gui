@@ -91,9 +91,9 @@ declare global {
 				defaultPath?: string;
 			}) => Promise<string | null>;
 			/** Open a native file picker dialog. Used by the settings
-			 *  page to let the user point at an external-player
-			 *  executable the lookup can't find. Returns the chosen
-			 *  absolute path or null on cancel. `filters` follows the
+			 *  page to let the user point at the external player's or
+			 *  Syncplay's program when the lookup can't find it.
+			 *  Returns the chosen absolute path or null on cancel. `filters` follows the
 			 *  Electron OpenDialog shape:
 			 *    [{ name: 'Executables', extensions: ['exe'] }] */
 			pickFile?: (options?: {
@@ -3228,10 +3228,14 @@ export function sourcesDiagnostics(opts: ReadOptions = {}): Promise<SourcesDiagn
 }
 
 /**
- * Wipe the SQLite metadata cache (Kitsu responses + title-match
- * mappings). Does NOT touch the watch-history file or the on-disk
- * image cache. Used by the diagnostics "Clear metadata cache" button
- * when cached data goes stale.
+ * Empty the SQLite metadata cache of what was fetched from a service
+ * (Kitsu and AniList answers, title matches, the video sources'
+ * findings), keeping the rows that are the viewer's own: watch stamps,
+ * links, the Continue card a play came from, the reverse mapping a
+ * play stored, download folders, the dub self-check's counted marks.
+ * Does NOT touch the watch-history file or the on-disk image cache.
+ * Used by the diagnostics "Clear metadata cache" button when cached
+ * data goes stale.
  */
 export function metaCacheClear(): Promise<void> {
 	return deleteJson<void>('/api/cache');

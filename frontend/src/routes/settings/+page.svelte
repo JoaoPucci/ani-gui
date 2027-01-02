@@ -7,7 +7,8 @@
   and "Clear image cache" buttons are the page's destructive actions.
 -->
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { flushSync, onDestroy, onMount } from 'svelte';
+	import { selectFlushed } from '$lib/written-field';
 	import { beginVisit } from '$lib/navigation/visit';
 	import { resolve } from '$app/paths';
 	import {
@@ -66,6 +67,8 @@
 	];
 
 	let cfg = $state<Config | null>(null);
+	// The external player's command field, while drawn.
+	let commandField = $state<HTMLInputElement | null>(null);
 	// The order setting as last read or saved: what the remembered
 	// watch-order answers were read in.
 	let savedOrder: string | null = null;
@@ -164,6 +167,13 @@
 		chain: settingsWrites,
 		pending: pendingWrites,
 		askKind: externalPlayerCommandAfterKindChange,
+		// The command a type change brings lands where the viewer may be
+		// already ($lib/written-field).
+		commandWritten: () =>
+			selectFlushed(flushSync, {
+				fields: [commandField],
+				focused: () => document.activeElement
+			}),
 		locale: {
 			inUse: () => paraglideGetLocale(),
 			known: (l) => paraglideIsLocale(l),
@@ -454,6 +464,7 @@
 						class="text-input"
 						type="text"
 						value={cfg.external_player}
+						bind:this={commandField}
 						oninput={(e) => setExternalPlayer((e.currentTarget as HTMLInputElement).value)}
 						placeholder={standardPlaceholder(cfg.external_player_kind, found)}
 						spellcheck="false"

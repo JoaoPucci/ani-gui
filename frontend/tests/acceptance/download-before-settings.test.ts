@@ -41,6 +41,8 @@ import { __resetApiBaseForTests } from '../../src/lib/api';
 import { __resetPlayCacheForTests } from '../../src/lib/play/play-cache';
 import { rememberAudio } from '../../src/lib/play/audio-choice';
 import { downloadStore } from '../../src/lib/download/store.svelte';
+import { factsSeen } from '../../src/lib/availability/steps-facts';
+import { fakeSteps } from '../../src/test/steps-fake';
 
 import type {
 	AiringStatus,
@@ -53,6 +55,8 @@ import type {
 	KitsuEpisode,
 	SkipInterval
 } from '../../src/lib/api';
+import type { ShowOffer } from '../../src/lib/availability/offer';
+import type { Steps, StepsAsks } from '../../src/lib/availability/steps';
 import { availabilityAnswer, errorAnswer } from '../answers';
 
 const KITSU_ID = '42';
@@ -67,6 +71,24 @@ let app: ReturnType<typeof mount> | null = null;
 let fetches: ReturnType<typeof watchPageFetches>;
 /** Answers the settings read. */
 let answer: () => void;
+
+type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+let bridge: FlagsBridge['aniGui'] | null = null;
+/** The video sources' rollout switch is on: the backend answers the
+ *  listing in the offer's shape. */
+let sourcesOn = false;
+
+/** The video sources' rollout switch in the state `on` names, as
+ *  download-check-bound sets it. */
+function switchState(on: boolean) {
+	factsSeen(`before-settings-${on}-before`);
+	factsSeen(`before-settings-${on}`);
+	sourcesOn = on;
+	if (!on) return;
+	const w = window as unknown as FlagsBridge;
+	bridge = w.aniGui;
+	w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+}
 
 beforeEach(() => {
 	__resetApiBaseForTests(API_BASE);
@@ -89,6 +111,9 @@ afterEach(() => {
 	app = null;
 	target.remove();
 	vi.restoreAllMocks();
+	if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+	bridge = null;
+	sourcesOn = false;
 });
 
 async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
@@ -96,6 +121,21 @@ async function until(predicate: () => boolean, what: string, timeoutMs = 8000) {
 	while (Date.now() < deadline) {
 		if (predicate()) return;
 		await new Promise((r) => setTimeout(r, 10));
+	}
+	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${document.body.textContent}`);
+}
+
+/** The timer `until` sleeps on, as it is before a case fakes it. */
+const realSetTimeout = globalThis.setTimeout;
+
+/** `until` for a case on the fake clock, which stands still while it
+ *  waits: it sleeps on real turns of the event loop, so the page's
+ *  answers come in, and moves none of the page's timers. */
+async function untilStill(predicate: () => boolean, what: string, timeoutMs = 8000) {
+	const deadline = vi.getRealSystemTime() + timeoutMs;
+	while (vi.getRealSystemTime() < deadline) {
+		if (predicate()) return;
+		await new Promise((r) => realSetTimeout(r, 10));
 	}
 	throw new Error(`timed out waiting for ${what}\n--- DOM ---\n${document.body.textContent}`);
 }
@@ -169,20 +209,36 @@ function serve({
 			const { mode } = (await request.json()) as AvailabilityArgs;
 			if (mode === 'dub') await dubListing;
 			const count = mode === 'dub' ? listed.dub : listed.sub;
-			return HttpResponse.json<AvailabilityResponse>(
-				availabilityAnswer({
-					available: count !== 'none',
-					episode_count: count === 'none' ? null : count,
-					extra_episodes: [],
-					episode_count_approximate: false
-				})
-			);
+			const released = availabilityAnswer({
+				available: count !== 'none',
+				episode_count: count === 'none' ? null : count,
+				extra_episodes: [],
+				episode_count_approximate: false
+			});
+			if (!sourcesOn) return HttpResponse.json<AvailabilityResponse | ShowOffer>(released);
+			return HttpResponse.json<AvailabilityResponse | ShowOffer>({
+				...released,
+				known_upto: count === 'none' ? 0 : (count ?? 0),
+				also_playable: [],
+				withheld: [],
+				pending: false,
+				revision: `r${mode}-${String(count)}`
+			});
 		}),
 		http.post(`${API_BASE}/api/play/mark-watched`, () => new HttpResponse(null, { status: 204 })),
 		// The show page's warm, once the settings are in.
 		http.post(`${API_BASE}/api/play`, () => new HttpResponse(null, { status: 503 })),
 		http.get(`${API_BASE}/api/aniskip/:id/:episode`, () => HttpResponse.json<SkipInterval[]>([])),
 		http.get(`${API_BASE}/api/download/default-dir`, () => HttpResponse.json<string | null>('/dl'))
+	);
+	if (!sourcesOn) return;
+	// With the switch on, the steps the page reads answer as the backend's
+	// do; with it off, the case stays as it was written.
+	server.use(
+		http.post(`${API_BASE}/api/availability/steps`, async ({ request }) => {
+			const body = (await request.json()) as StepsAsks;
+			return HttpResponse.json<{ steps: Steps[] }>({ steps: fakeSteps(body.asks) });
+		})
 	);
 }
 
@@ -263,8 +319,14 @@ const surfaces = [
 	['the player', openOnPlayer, '3']
 ] as const;
 
-for (const [where, open, episodes] of surfaces) {
-	describe(`a download from ${where}, asked for before the settings arrive`, () => {
+// Each case runs in both states of the video sources' switch, as the
+// download dialog's check-bound cases do.
+for (const [on, [where, open, episodes]] of [false, true].flatMap((on) =>
+	surfaces.map((surface) => [on, surface] as const)
+)) {
+	describe(`a download from ${where}, asked for before the settings arrive, with the switch ${on ? 'on' : 'off'}`, () => {
+		beforeEach(() => switchState(on));
+
 		it('waits, busy, and goes out in the audio and quality they name', async () => {
 			await open();
 			start()!.click();
@@ -300,13 +362,26 @@ for (const [where, open, episodes] of surfaces) {
 		});
 
 		it('gives up after five seconds, says so, and stays to be pressed again', async () => {
-			vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 			await open();
+			// The press's clock alone is fake, and moves only as the case
+			// moves it: the bound is the press's timeout, set from
+			// `performance.now()` ($lib/history/resume-waits), so no time
+			// the runner spends meanwhile can bring the bound nearer.
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
 			start()!.click();
-			await until(() => waiting(), 'the busy look');
-			await vi.advanceTimersByTimeAsync(WAIT_MS + 100);
+			await untilStill(() => waiting(), 'the busy look');
+			// Just short of the five seconds the press still waits, busy, and
+			// has neither started anything nor said anything.
+			await vi.advanceTimersByTimeAsync(WAIT_MS - 10);
+			expect(waiting()).toBe(true);
+			expect(words(start())).toBe(m.download_button_confirming());
+			expect(told()).toBe('');
+			expect(downloads()).toEqual([]);
+			await vi.advanceTimersByTimeAsync(20);
 			expect(waiting()).toBe(false);
 			expect(told()).toBe(m.settings_load_failed());
+			// What follows waits on the page's real answers.
+			vi.useRealTimers();
 			answer();
 			await fetches.settled('the settings to land');
 			expect(downloads()).toEqual([]);
@@ -409,7 +484,12 @@ for (const [where, open, episodes] of surfaces) {
 			await until(() => waiting(), 'the busy look');
 			answer();
 			await until(() => dubAsked(), 'the Dub listing asked');
-			await new Promise((r) => setTimeout(r, 50));
+			// Everything but the Dub listing is in, and the press still waits
+			// for it.
+			await fetches.settled('the page to settle', {
+				except: (f) => f.path === '/api/availability' && f.body.mode === 'dub'
+			});
+			expect(waiting()).toBe(true);
 			expect(downloads()).toEqual([]);
 			list();
 			await until(() => downloads().length > 0, 'the download');
@@ -421,17 +501,20 @@ for (const [where, open, episodes] of surfaces) {
 			['starts nothing, and says so, with no count at all', null, []]
 		] as const) {
 			it(`All looks busy for as long as the listing takes, and after fifteen seconds ${counted}`, async () => {
-				vi.useFakeTimers({
-					shouldAdvanceTime: true,
-					toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance']
-				});
 				const never = new Promise<void>(() => {});
 				await open({ listed: { sub: 12, dub: 5 }, announced, dubListing: never });
 				press(m.download_mode_all());
+				// From the press on, the clock moves only as the case moves it.
+				// The bounds read `Date.now()` (the listing's,
+				// $lib/detail/resume-join `settledWithin`) and `performance.now()`
+				// (the settings', $lib/history/resume-waits), and the settings
+				// come at once, so the listing's fifteen seconds start at the
+				// press.
+				vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
 				start()!.click();
-				await until(() => waiting(), 'the busy look');
+				await untilStill(() => waiting(), 'the busy look');
 				answer();
-				await until(() => dubAsked(), 'the Dub listing asked');
+				await untilStill(() => dubAsked(), 'the Dub listing asked');
 				const looksBusy = () => {
 					expect(waiting()).toBe(true);
 					expect(words(start())).toBe(m.download_button_confirming());
@@ -441,8 +524,10 @@ for (const [where, open, episodes] of surfaces) {
 					looksBusy();
 					await vi.advanceTimersByTimeAsync(1000);
 				}
+				// Just short of the fifteen seconds, and just past them.
+				await vi.advanceTimersByTimeAsync(1000 - 10);
 				looksBusy();
-				await vi.advanceTimersByTimeAsync(1500);
+				await vi.advanceTimersByTimeAsync(20);
 				expect(downloads()).toEqual(ends);
 				if (ends.length > 0) {
 					expect(dialog()).toBeNull();

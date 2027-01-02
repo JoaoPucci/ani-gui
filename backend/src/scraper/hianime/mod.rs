@@ -197,6 +197,7 @@ impl<F: Fetch> Provider for HianimeClient<F> {
             master_url: stream.url,
             referer: stream.referer,
             subtitles: stream.subtitles,
+            separate_audio: stream.separate_audio,
         })
     }
 
@@ -276,6 +277,10 @@ impl<F: Fetch> Provider for HianimeClient<F> {
 
     fn bound_attempt(&self, deadline: Option<tokio::time::Instant>) {
         self.hosts.bound_attempt(deadline);
+    }
+
+    fn last_attempt_unreached(&self) -> bool {
+        self.hosts.transport().last_attempt_unreached()
     }
 
     fn take_heard_servers(&self) -> Vec<(u64, Vec<ServerEmbed>)> {

@@ -61,8 +61,8 @@ describe('downloadStore', () => {
 	});
 
 	it('add() infers rangeTotal from a "M-N" episode string', () => {
-		// Range size is computed up front so the dock can display
-		// "Episode K of N-M+1" before any progress arrives. 5..12 is 8.
+		// Range size is computed up front, which the bar and the dock
+		// set each episode's place against. 5..12 is 8.
 		const id = downloadStore.add({ ...baseArgs, episode: '5-12' });
 		const row = downloadStore.items.find((i) => i.id === id);
 		expect(row?.rangeTotal).toBe(8);
@@ -91,6 +91,28 @@ describe('downloadStore', () => {
 		expect(row.status).toBe('active');
 		expect(row.abort).toBe(ctrl);
 		expect(row.startedAt).toBe(stamp);
+	});
+
+	it('a download fetched in parts and joined stays one running row throughout', () => {
+		// The video part's speed, the audio part's, the zero the tool
+		// reports as it ends, and the join, which reports nothing: one
+		// download, never back to pending, its start time kept.
+		const id = downloadStore.add(baseArgs);
+		downloadStore.markActive(id, new AbortController());
+		const started = downloadStore.items[0].startedAt;
+		for (const speed of [2_457_600, 2_662_400, 184_320, 163_840, 0]) {
+			downloadStore.setProgress(id, `status.download.rate ${speed}`);
+			expect(downloadStore.items).toHaveLength(1);
+			expect(downloadStore.items[0]).toMatchObject({
+				id,
+				status: 'active',
+				speed,
+				startedAt: started
+			});
+		}
+		downloadStore.markDone(id, '/tmp/dl');
+		expect(downloadStore.items).toHaveLength(1);
+		expect(downloadStore.items[0].status).toBe('done');
 	});
 
 	it('setProgress stores the latest line and parses currentEp from "Playing episode N..."', () => {

@@ -22,15 +22,15 @@ pub type Result<T, E = AniError> = std::result::Result<T, E>;
 #[derive(Debug, Clone, Error, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AniError {
-    /// A download tool failed: yt-dlp or ffmpeg exited non-zero, was
-    /// found but could not be started, or got out of the app's hold
-    /// once running. The only thing that raises this
-    /// is `spawn_download_tool`, in ways that are not a missing tool and
-    /// not a timeout — but for a tool cut at its deadline that then
-    /// will not go away, which is [`DownloadToolFailure::Lost`] and not
-    /// [`Self::TransferTimeout`]. Provider resolution has its own
-    /// variants and constructs none of these. The name is older than
-    /// that narrowing.
+    /// A download tool failed: yt-dlp or ffmpeg exited non-zero or
+    /// exited cleanly having written nothing, was found but could not
+    /// be started, or got out of the app's hold once running. The only
+    /// thing that raises this is `spawn_download_tool`, in ways that
+    /// are not a missing tool and not a timeout — but for a tool cut at
+    /// its deadline that then will not go away, which is
+    /// [`DownloadToolFailure::Lost`] and not [`Self::TransferTimeout`].
+    /// Provider resolution has its own variants and constructs none of
+    /// these. The name is older than that narrowing.
     #[error("scraper error")]
     Scraper {
         /// Which way the tool failed; each has its own key. Not
@@ -374,7 +374,9 @@ pub enum AniError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadToolFailure {
-    /// The tool ran and exited non-zero.
+    /// The tool ran and exited non-zero, or exited cleanly having
+    /// written nothing: either way it stopped before the file was
+    /// finished.
     Exited,
     /// The tool was found but could not be started: gone since it was
     /// found, not executable, or refused by the OS.

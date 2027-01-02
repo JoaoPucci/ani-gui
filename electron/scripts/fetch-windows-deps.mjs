@@ -144,12 +144,19 @@ export const INSTALL_TIME_DEPS = [
 	// only when this version changes; installer.nsh says how.
 	//
 	// Source: gyan.dev's essentials build, published on GitHub. Only
-	// ffmpeg.exe is installed; the zip's ffprobe and ffplay are not used.
+	// ffmpeg.exe is installed; the zip's ffprobe and ffplay are not.
+	//
+	// `sha256` is the zip's. The installer does not check it; the
+	// Windows `cargo test` leg in .github/workflows/rust.yml does,
+	// before it runs the real-tool download test with this build's
+	// ffmpeg.exe and ffprobe.exe. A version bump changes the zip, so it
+	// changes this too, and that leg fails until it does.
 	{
 		name: 'ffmpeg',
 		dep: 'ffmpeg',
 		version: '7.1.1',
 		url: 'https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-essentials_build.zip',
+		sha256: '04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4',
 		binary: 'ffmpeg.exe',
 		archivePath: 'ffmpeg-7.1.1-essentials_build/bin/ffmpeg.exe',
 	},

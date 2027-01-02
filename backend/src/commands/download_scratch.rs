@@ -1,5 +1,7 @@
 //! The scratch file a transfer writes to in its destination's working
-//! folder, and the guard that removes it unless publication consumed it.
+//! folder (past Windows' cap on a working folder, that of a folder up
+//! to the chosen one: [`super::work_folder`]), and the guard that
+//! removes it unless publication consumed it.
 
 /// Owns the scratch file for as long as the transfer might still be
 /// using it, and removes it otherwise.
@@ -52,14 +54,20 @@ impl Scratch {
         Ok(Self::with_hold(super::parts::Hold::take(dest, true)?))
     }
 
-    /// A scratch for `target`, in the working folder beside it, taken
-    /// on the blocking pool (see [`super::parts::take_beside`]).
+    /// A scratch for `target`, in the working folder beside it or, past
+    /// the platform's cap on a working folder, in that of a folder up
+    /// to `root`, the download folder the user chose
+    /// ([`super::work_folder::take_for`]); taken on the blocking pool.
     ///
     /// # Errors
     /// [`crate::error::AniError::Io`] when the working folder or the
     /// hold could not be created, with the cause logged.
-    pub(super) async fn for_target(target: &std::path::Path) -> crate::error::Result<Self> {
-        match super::parts::take_beside(target, true).await {
+    pub(super) async fn for_target(
+        target: &std::path::Path,
+        root: Option<&std::path::Path>,
+    ) -> crate::error::Result<Self> {
+        let max = super::ytdlp_output::working_folder_max();
+        match super::work_folder::take_for(target, root, max).await {
             Ok(hold) => Ok(Self::with_hold(hold)),
             Err(e) => {
                 tracing::warn!(
@@ -165,11 +173,12 @@ impl Drop for Scratch {
 }
 
 /// Where a transfer writes before it is anyone's episode: a name of
-/// `hold`'s in the destination's working folder.
+/// `hold`'s in its working folder, the destination's own or, past
+/// Windows' cap, that of a folder up to the chosen one.
 ///
-/// In the destination's own folder rather than a temp directory,
-/// because publishing is a rename or a link and both need the same
-/// filesystem (see [`super::parts`]). Carries `.mp4` because yt-dlp
+/// In a working folder inside the chosen one rather than a temp
+/// directory, because publishing is a rename or a link and both need
+/// the same filesystem (see [`super::parts`]). Carries `.mp4` because yt-dlp
 /// and ffmpeg both choose a container from the extension, and a
 /// scratch name they cannot read as MP4 changes what they produce.
 pub(super) fn scratch_path(hold: &super::parts::Hold) -> std::path::PathBuf {

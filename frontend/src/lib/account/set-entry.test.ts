@@ -4,7 +4,9 @@ import { AccountApiError } from './api';
 import { SupersededError } from './save-when-allowed';
 import type { EntryView, ListEntry, ListStatus, Provider } from './types';
 
-import type { SetEntryDeps } from './set-entry';
+import type { RunWrite, SetEntryDeps } from './set-entry';
+import { saveWhenTrackerAllows } from './busy-save';
+import { pushWatchedToTrackers } from './push-watched';
 import type { RemoveEntryDeps } from './set-entry';
 function fakeEntry(provider: Provider): ListEntry {
 	return {
@@ -87,6 +89,51 @@ describe('setEntryAcrossTrackers', () => {
 		expect(out).toEqual({ written: 1, failed: 1 });
 		expect(getEntry).toHaveBeenCalledTimes(1);
 		expect(setEntry).toHaveBeenCalledTimes(1);
+	});
+
+	// As for a watched episode: no bearer as the save starts, and its
+	// runner still decides it, its try sending with the bearer it finds.
+	it('runs a save that has no bearer as it starts, and writes it with the bearer its try finds', async () => {
+		const ran: Provider[] = [];
+		let reads = 0;
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const out = await setEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => (reads++ === 0 ? null : 'tok-m'),
+				getEntry: async () => null,
+				setEntry,
+				runWrite: (provider, _kitsuId, attempt, fields = []) => {
+					ran.push(provider);
+					return attempt({ left: () => fields });
+				}
+			},
+			'kitsu-12',
+			{ status: 'planning', statusChanged: false, progress: 0 }
+		);
+		expect(ran).toEqual(['mal']);
+		expect(out).toEqual({ written: 1, failed: 0 });
+		expect(setEntry).toHaveBeenCalledWith('mal', 'tok-m', expect.anything());
+	});
+
+	it('counts a save superseded, not failed, when its try finds no bearer and its account has gone', async () => {
+		const noteFailure = vi.fn();
+		const out = await setEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => null,
+				getEntry: async () => null,
+				setEntry: async (p: Provider) => fakeEntry(p),
+				noteFailure,
+				runWrite: (_provider, _kitsuId, attempt) => attempt({ left: () => [] })
+			},
+			'kitsu-12',
+			{ status: 'planning', statusChanged: false, progress: 0 }
+		);
+		expect(out).toEqual({ written: 0, failed: 0, superseded: true });
+		expect(noteFailure).not.toHaveBeenCalled();
 	});
 
 	it('an unmappable setEntry (null) is neither written nor failed; a throw is a failure', async () => {
@@ -198,6 +245,42 @@ describe('removeEntryAcrossTrackers', () => {
 		expect(removeEntry).toHaveBeenCalledWith('anilist', 'tok', 'kitsu-12');
 		expect(forgetCached).toHaveBeenCalledTimes(1);
 		expect(forgetCached).toHaveBeenCalledWith('mal', 'kitsu-12');
+	});
+
+	it('runs a removal that has no bearer as it starts, and removes with the bearer its try finds', async () => {
+		const ran: Provider[] = [];
+		let reads = 0;
+		const removeEntry = vi.fn<NonNullable<RemoveEntryDeps['removeEntry']>>(async () => undefined);
+		const out = await removeEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => (reads++ === 0 ? null : 'tok-m'),
+				getEntry: async () => present,
+				removeEntry,
+				runWrite: (provider, _kitsuId, attempt, fields = ['status', 'progress']) => {
+					ran.push(provider);
+					return attempt({ left: () => fields });
+				}
+			},
+			'kitsu-12'
+		);
+		expect(ran).toEqual(['mal']);
+		expect(out).toEqual({ removed: 1, failed: 0 });
+		expect(removeEntry).toHaveBeenCalledWith('mal', 'tok-m', 'kitsu-12');
+	});
+
+	it('counts a removal superseded, not failed, when its try finds no bearer and its account has gone', async () => {
+		const out = await removeEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => null,
+				getEntry: async () => present,
+				removeEntry: async () => undefined,
+				runWrite: (_provider, _kitsuId, attempt) => attempt({ left: () => [] })
+			},
+			'kitsu-12'
+		);
+		expect(out).toEqual({ removed: 0, failed: 0, superseded: true });
 	});
 
 	it('a present tracker whose delete fails is reported as failed (partial removal)', async () => {
@@ -368,4 +451,127 @@ describe('setEntryAcrossTrackers — every other status on MyAnimeList', () => {
 			});
 		});
 	}
+});
+
+// A write takes its fields from the older writes of the show as it is
+// made, not once its bearer is in: an older write whose bearer lookup
+// is slower (a token refreshed first, say) must not start after a newer
+// one and send over it.
+describe('two writes of a show, the older slower to find its bearer', () => {
+	const ledger: RunWrite = (provider, kitsuId, attempt, fields) =>
+		saveWhenTrackerAllows(provider, kitsuId, attempt, fields);
+	const slowBearer = () => {
+		let release!: (bearer: string) => void;
+		const bearer = new Promise<string>((resolve) => (release = resolve));
+		return { bearer, release };
+	};
+
+	it('writes the newer save, and lets the older go', async () => {
+		const { bearer, release } = slowBearer();
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const deps = (bearerFor: SetEntryDeps['bearerFor']): SetEntryDeps => ({
+			connected: ['anilist'],
+			bearerFor,
+			getEntry: async () => present,
+			setEntry,
+			runWrite: ledger
+		});
+		const older = setEntryAcrossTrackers(
+			deps(() => bearer),
+			'kitsu-order-save',
+			{
+				status: 'paused',
+				statusChanged: true,
+				progress: 3
+			}
+		);
+		const newer = await setEntryAcrossTrackers(
+			deps(() => 'tok'),
+			'kitsu-order-save',
+			{
+				status: 'completed',
+				statusChanged: true,
+				progress: 12
+			}
+		);
+		release('tok');
+		expect(newer).toEqual({ written: 1, failed: 0 });
+		expect(await older).toEqual({ written: 0, failed: 0, superseded: true });
+		expect(setEntry).toHaveBeenCalledTimes(1);
+		expect(setEntry).toHaveBeenCalledWith('anilist', 'tok', {
+			kitsu_id: 'kitsu-order-save',
+			status: 'completed',
+			progress: 12
+		});
+	});
+
+	it('sends an older save only the status a newer watched episode left it', async () => {
+		const { bearer, release } = slowBearer();
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const updateProgress = vi.fn(async () => null);
+		const save = setEntryAcrossTrackers(
+			{
+				connected: ['mal'],
+				bearerFor: () => bearer,
+				getEntry: async () => present,
+				setEntry,
+				runWrite: ledger
+			},
+			'kitsu-order-watched',
+			{ status: 'paused', statusChanged: true, progress: 3 }
+		);
+		await pushWatchedToTrackers(
+			{ connected: ['mal'], bearerFor: () => 'tok', updateProgress, runWrite: ledger },
+			'kitsu-order-watched',
+			4
+		);
+		release('tok');
+		expect(await save).toEqual({ written: 1, failed: 0 });
+		expect(updateProgress).toHaveBeenCalledWith('mal', 'tok', {
+			kitsu_id: 'kitsu-order-watched',
+			progress: 4
+		});
+		expect(setEntry).toHaveBeenCalledTimes(1);
+		expect(setEntry).toHaveBeenCalledWith('mal', 'tok', {
+			kitsu_id: 'kitsu-order-watched',
+			status: 'paused'
+		});
+	});
+
+	it('writes a newer save over an older removal, and lets the removal go', async () => {
+		const { bearer, release } = slowBearer();
+		const removeEntry = vi.fn<NonNullable<RemoveEntryDeps['removeEntry']>>(async () => undefined);
+		const setEntry = vi.fn<NonNullable<SetEntryDeps['setEntry']>>(async (p: Provider) =>
+			fakeEntry(p)
+		);
+		const removal = removeEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => bearer,
+				getEntry: async () => present,
+				removeEntry,
+				runWrite: ledger
+			},
+			'kitsu-order-removal'
+		);
+		const save = await setEntryAcrossTrackers(
+			{
+				connected: ['anilist'],
+				bearerFor: () => 'tok',
+				getEntry: async () => present,
+				setEntry,
+				runWrite: ledger
+			},
+			'kitsu-order-removal',
+			{ status: 'watching', statusChanged: true, progress: 4 }
+		);
+		release('tok');
+		expect(save).toEqual({ written: 1, failed: 0 });
+		expect(await removal).toEqual({ removed: 0, failed: 0, superseded: true });
+		expect(removeEntry).not.toHaveBeenCalled();
+	});
 });

@@ -21,6 +21,8 @@
  * downloader child.
  */
 
+import { parseRange } from './range-progress';
+
 export type DownloadStatus = 'pending' | 'queued' | 'active' | 'done' | 'error';
 
 export interface DownloadItem {
@@ -45,8 +47,9 @@ export interface DownloadItem {
 	 *  opens — drives the small completion badge on the topbar icon. */
 	unseen: boolean;
 	/** When the episode arg is `"M-N"`, the count of episodes in the
-	 *  range — drives the dock's "Episode N of M" annotation. Null
-	 *  for single-episode downloads. */
+	 *  range — the bar and the dock read "Ep 5 of 12" (a range from
+	 *  1) or "Ep 5 (2 of 3)" against it ($lib/download/range-progress).
+	 *  Null for single-episode downloads. */
 	rangeTotal: number | null;
 	/** Last episode number seen in a `Playing episode N` line. The
 	 *  backend's range loop emits those itself, before it resolves or
@@ -208,12 +211,10 @@ class DownloadStore {
 		single?: boolean;
 	}): string {
 		const id = `dl-${nextId++}`;
-		// Parse `"M-N"` to compute the range size up front so the dock
-		// can show "Episode K of N-M+1" before any progress arrives.
-		const rangeMatch = args.episode.match(/^(\d+)-(\d+)$/);
-		const rangeTotal = rangeMatch
-			? Math.max(1, Number.parseInt(rangeMatch[2], 10) - Number.parseInt(rangeMatch[1], 10) + 1)
-			: null;
+		// Parse `"M-N"` to compute the range size up front, which the
+		// bar and the dock set each episode's place against.
+		const range = parseRange(args.episode);
+		const rangeTotal = range ? Math.max(1, range.last - range.first + 1) : null;
 		this.items = [
 			{
 				id,
@@ -269,12 +270,14 @@ class DownloadStore {
 			);
 			return;
 		}
-		// A range download emits `Playing episode N` before it resolves each
-		// episode. That line comes from the backend's own range loop, not
-		// from yt-dlp or ffmpeg — it is a protocol line the orchestrator
+		// A range download emits `Playing episode N` before it resolves an
+		// episode (except one the file before already holds, with the
+		// video sources on). That line comes from the backend's own range
+		// loop, not from yt-dlp or ffmpeg — it is a protocol line the orchestrator
 		// mixes into the tool's stderr, so changing its shape means
 		// changing `download_range.rs` and this parse together. Parsed so
-		// the dock can show "Episode N of M" instead of the raw line.
+		// the bar and the dock can show "Ep 5 of 12" or "Ep 5 (2 of 3)"
+		// instead of the raw line.
 		const match = line.match(/^Playing episode\s+(\d+(?:\.\d+)?)/i);
 		const currentEp = match ? Number.parseFloat(match[1]) : null;
 		const progressStatus = parseProgressStatus(line);

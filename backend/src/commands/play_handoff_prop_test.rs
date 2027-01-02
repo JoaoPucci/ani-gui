@@ -47,6 +47,7 @@ proptest::proptest! {
             unread_past: None,
             heard: None,
             read_from: Default::default(),
+            separate_audio: false,
         };
         let args: PlayArgs = serde_json::from_value(serde_json::json!({
             "title": show_title,

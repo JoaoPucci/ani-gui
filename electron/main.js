@@ -132,6 +132,7 @@ const { startOAuthServer } = require("./oauth-server");
 const { guardedWindowMaker } = require("./lib/guarded-window.cjs");
 const { mainProcessIpc } = require("./lib/ipc-guard.cjs");
 const { isRevealableDirectory } = require("./lib/reveal-folder.cjs");
+const { pickerHandlers } = require("./lib/pickers.cjs");
 const {
   devOriginFrom,
   policedResponse,
@@ -201,7 +202,11 @@ process.title = APP_NAME;
 // process must not wait on. After setName, which names the keyring
 // entry, so the helper reads the one the app wrote; before the
 // single-instance claim, the backend and every window, none of which
-// it has. Its Chromium profile is a directory of its own.
+// it has. Its Chromium profile is a directory of its own. It never
+// reaches `session`: the spellchecker starts as the session is first
+// reached, and nothing here would clear its languages
+// (lib/guarded-window.cjs). Measured: the helper's profile holds no
+// Dictionaries folder.
 if (process.argv.includes(KEYRING_HELPER_SWITCH)) {
   // Named for what it is in a process list, where it sits beside the app.
   process.title = `${APP_NAME}-keyring-helper`;
@@ -271,11 +276,14 @@ const ipc = mainProcessIpc({ app: APP_DOCUMENT, logError: loggedRedacted });
 // through one verdict, and web links go to the system browser.
 // Fullscreen and clipboard writes for the app's document; every other
 // permission denied (lib/guarded-window.cjs, tests/arch/window_guard.sh).
+// The spellchecker fetches no dictionary: the session's languages are
+// cleared before the first window (lib/guarded-window.cjs).
 const makeWindow = guardedWindowMaker({
   BrowserWindow,
   app: APP_DOCUMENT,
   openExternal,
   logError: loggedRedacted,
+  defaultSession: () => session.defaultSession,
 });
 
 // The launch's secret, kept per window and handed to the app's own
@@ -960,31 +968,10 @@ ipc.onSync("ani-gui:window:is-maximized", (event) => {
 
 // IPC handlers for the renderer's preload bridge. Exposed as
 // window.aniGui.pickDirectory() / .pickFile() / .revealInFolder(path).
-ipc.handle("ani-gui:pick-directory", async (_event, options) => {
-  const result = await dialog.showOpenDialog({
-    properties: ["openDirectory", "createDirectory"],
-    title: options?.title || "Choose download folder",
-    defaultPath: options?.defaultPath || undefined,
-  });
-  if (result.canceled || !result.filePaths?.[0]) return null;
-  return result.filePaths[0];
-});
-
-// Native file picker — used by the settings page to let the user
-// point at an external-player executable the backend's lookup can't
-// find (a portable folder, an unusual install). Mirrors
-// pick-directory: returns the absolute path or null on cancel.
-ipc.handle("ani-gui:pick-file", async (_event, options) => {
-  const filters = Array.isArray(options?.filters) ? options.filters : undefined;
-  const result = await dialog.showOpenDialog({
-    properties: ["openFile"],
-    title: options?.title || "Choose file",
-    defaultPath: options?.defaultPath || undefined,
-    filters,
-  });
-  if (result.canceled || !result.filePaths?.[0]) return null;
-  return result.filePaths[0];
-});
+// The pickers open over the window that asked (lib/pickers.cjs).
+const pickers = pickerHandlers({ dialog, BrowserWindow });
+ipc.handle("ani-gui:pick-directory", pickers.pickDirectory);
+ipc.handle("ani-gui:pick-file", pickers.pickFile);
 
 ipc.handle("ani-gui:reveal-in-folder", async (_event, dirPath) => {
   // An existing absolute directory and nothing else: openPath opens a

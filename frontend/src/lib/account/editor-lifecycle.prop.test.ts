@@ -23,7 +23,7 @@ const watched: fc.Arbitrary<Watched> = fc.record({
 	kitsuId: ids,
 	flight: fc.option(flight, { nil: null })
 });
-const standing = fc.constantFrom<Standing>('same', 'other', 'gone');
+const standing = fc.constantFrom<Standing>('same', 'other', 'gone', 'changing');
 const providers = ['anilist', 'mal', 'inhouse'];
 const listing = fc.dictionary(fc.constantFrom(...providers), fc.record({ user: fc.string() }), {
 	maxKeys: 3
@@ -94,12 +94,14 @@ describe('stillHere, by property', () => {
 });
 
 describe('the account rules, by property', () => {
-	it('a flight locks while some listed tracker is still that user', () => {
+	it('a flight locks while some listed tracker is still that user, or in the middle of a change', () => {
 		fc.assert(
 			fc.property(listing, standings, (listed, now) => {
 				const read = (p: string) => now[p] ?? 'gone';
 				const holds = flightHolds({ kind: 'saving', listed }, read);
-				expect(holds).toBe(Object.keys(listed).some((p) => read(p) === 'same'));
+				expect(holds).toBe(
+					Object.keys(listed).some((p) => read(p) === 'same' || read(p) === 'changing')
+				);
 			})
 		);
 	});
