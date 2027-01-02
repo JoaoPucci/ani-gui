@@ -52,6 +52,8 @@ enum Yt {
     /// Writes both parts whole, marks `stage`, and waits for `release`
     /// — as in its repair of the second — then exits cleanly.
     BothThenWait,
+    /// Writes neither part and exits cleanly.
+    Neither,
 }
 
 /// The files a stub reports through and waits on.
@@ -83,11 +85,12 @@ fn yt_body(step: &Yt, s: &Signals) -> String {
         Yt::BothThenWait => {
             format!("printf video > \"$p1\"\nprintf audio > \"$p2\"\n{wait}exit 0\n")
         }
+        Yt::Neither => "exit 0\n".into(),
     }
 }
 
 /// A stub yt-dlp that appends each run's arguments to `log`, one per
-/// line and a blank line after, and whether its video partial was there
+/// line and [`END`] after, and whether its video partial was there
 /// as it started to `log.partial`, then does the run's step: the first
 /// run `steps[0]`, the next `steps[1]`, and so on.
 fn ytdlp(log: &std::path::Path, signals: &Signals, steps: &[Yt]) -> String {
@@ -98,7 +101,7 @@ fn ytdlp(log: &std::path::Path, signals: &Signals, steps: &[Yt]) -> String {
         cases.push_str(&format!("{}) {};;\n", i + 1, yt_body(step, signals)));
     }
     format!(
-        "printf '%s\\n' \"$@\" '' >> {log}\n\
+        "printf '%s\\n' \"$@\" {END} >> {log}\n\
          prev=\"\"\ntmpl=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then tmpl=\"$a\"; fi; prev=\"$a\"; done\n\
          p1=$(printf '%s' \"$tmpl\" | sed -e 's/%(autonumber)d/1/' -e 's/%%/%/g')\n\
          p2=$(printf '%s' \"$tmpl\" | sed -e 's/%(autonumber)d/2/' -e 's/%%/%/g')\n\
@@ -146,7 +149,7 @@ fn ffmpeg(
     s: &Signals,
 ) -> String {
     format!(
-        "printf '%s\\n' \"$@\" '' >> {log}\n\
+        "printf '%s\\n' \"$@\" {END} >> {log}\n\
          last=\"\"\njoin=no\nfor a in \"$@\"; do if [ \"$a\" = \"-map\" ]; then join=yes; fi; last=\"$a\"; done\n\
          if [ \"$join\" = yes ]; then\n{join}\nfi\n\
          ls -a {parts} >> {seen} 2>/dev/null\necho -- >> {seen}\n{fallback}",
@@ -158,14 +161,22 @@ fn ffmpeg(
     )
 }
 
+/// The line the stubs log after each run's arguments. Not a blank
+/// line: a relayed run passes an empty argument.
+const END: &str = "::end::";
+
 /// Each run's arguments, from a log the stubs append to.
 fn runs(log: &std::path::Path) -> Vec<Vec<String>> {
-    std::fs::read_to_string(log)
-        .unwrap_or_default()
-        .split("\n\n")
-        .filter(|run| !run.trim().is_empty())
-        .map(|run| run.lines().map(str::to_string).collect())
-        .collect()
+    let mut runs = Vec::new();
+    let mut run = Vec::new();
+    for line in std::fs::read_to_string(log).unwrap_or_default().lines() {
+        if line == END {
+            runs.push(std::mem::take(&mut run));
+        } else {
+            run.push(line.to_string());
+        }
+    }
+    runs
 }
 
 fn after<'a>(run: &'a [String], flag: &str) -> Option<&'a str> {
@@ -551,6 +562,52 @@ async fn a_full_disk_fails_with_the_tools_error_and_leaves_nothing() {
     );
     assert!(!case.target().exists());
     assert_eq!(visible(case.dest.path()), Vec::<String>::new());
+}
+
+/// The relay the relayed cases hand their pacing.
+const RELAY: &str = "http://127.0.0.1:9/s/relay/master.m3u8";
+
+/// The one whole-stream fallback of a split transfer run with playback
+/// live and a relay, which ends with the fallback's file published.
+async fn relayed_fallback(case: &Case) -> Vec<String> {
+    let is_live = || true;
+    let relay = || Some(RELAY.to_string());
+    let lane = tokio::sync::Semaphore::new(1);
+    let pacing =
+        Pacing::new(&is_live, std::time::Duration::from_millis(50), &lane).with_relay(&relay);
+    let got = transfer(case.bin.path(), case.dest.path(), &pacing)
+        .await
+        .expect("the fallback delivers");
+    assert_eq!(got, Transferred::Episode);
+    assert_eq!(std::fs::read(case.target()).expect("published"), b"whole");
+    let mut fallbacks = case.fallbacks();
+    assert_eq!(fallbacks.len(), 1, "{fallbacks:?}");
+    fallbacks.remove(0)
+}
+
+#[tokio::test]
+async fn a_relayed_split_run_that_wrote_neither_part_falls_back_to_the_host() {
+    // A clean exit that left no part is a failed run, and the relay may
+    // be why, as after a run that exited non-zero: the fallback reads
+    // from the host directly.
+    let case = Case::new(&[Yt::Neither], Ff::Writes, Ff::Writes);
+    let run = relayed_fallback(&case).await;
+    assert!(case.joins().is_empty(), "nothing to join");
+    assert!(!run.iter().any(|a| a == RELAY), "not the relay: {run:?}");
+    assert!(
+        run.iter().any(|a| a == "https://cdn.example/x/master.m3u8"),
+        "{run:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_join_that_fails_after_a_relayed_run_falls_back_through_the_relay() {
+    // The run fetched both parts; what failed was the join, which is not
+    // the relay's doing, so the fallback reads through it.
+    let case = Case::new(&[Yt::Both], Ff::Fails, Ff::Writes);
+    let run = relayed_fallback(&case).await;
+    assert_eq!(case.joins().len(), 1);
+    assert!(run.iter().any(|a| a == RELAY), "through the relay: {run:?}");
 }
 
 /// A pacing whose playback flag the case flips, polled often.

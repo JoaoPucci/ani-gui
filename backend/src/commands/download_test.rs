@@ -7431,9 +7431,26 @@ async fn a_relayed_run_connects_to_the_relay_directly() {
 #[cfg(unix)]
 #[tokio::test]
 async fn a_fallback_after_a_relayed_run_failed_reads_from_the_host() {
+    falls_back_to_the_host_after_a_relayed("echo boom >&2; exit 1").await;
+}
+
+/// A relayed run that exited cleanly having written nothing failed as
+/// one that exited non-zero did, and the relay may be why just the
+/// same: the fallback reads from the host.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_fallback_after_a_relayed_run_that_wrote_nothing_reads_from_the_host() {
+    falls_back_to_the_host_after_a_relayed("exit 0").await;
+}
+
+/// A download whose relayed yt-dlp run does `ytdlp` falls back to an
+/// ffmpeg that reads from the host directly, at the stream's own rate
+/// and with the referer.
+#[cfg(unix)]
+async fn falls_back_to_the_host_after_a_relayed(ytdlp: &str) {
     let bin = tempfile::tempdir().expect("bin");
     let dest = tempfile::tempdir().expect("dest");
-    stage_tool(bin.path(), "yt-dlp", "echo boom >&2; exit 1");
+    stage_tool(bin.path(), "yt-dlp", ytdlp);
     stage_tool(
         bin.path(),
         "ffmpeg",
