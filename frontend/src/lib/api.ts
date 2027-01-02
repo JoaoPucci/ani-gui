@@ -91,9 +91,9 @@ declare global {
 				defaultPath?: string;
 			}) => Promise<string | null>;
 			/** Open a native file picker dialog. Used by the settings
-			 *  page to let the user point at an external-player
-			 *  executable the lookup can't find. Returns the chosen
-			 *  absolute path or null on cancel. `filters` follows the
+			 *  page to let the user point at the external player's or
+			 *  Syncplay's program when the lookup can't find it.
+			 *  Returns the chosen absolute path or null on cancel. `filters` follows the
 			 *  Electron OpenDialog shape:
 			 *    [{ name: 'Executables', extensions: ['exe'] }] */
 			pickFile?: (options?: {
@@ -1706,8 +1706,9 @@ export interface DownloadArgs {
  *  stream. Not only tool output: the backend resolves the stream
  *  before either tool runs and reports that here too, and a range
  *  download adds a line per episode from the loop driving it. The
- *  renderer stores the latest line and the dock surfaces it under the
- *  active row. */
+ *  renderer stores the latest line; the dock shows its translation when
+ *  it is one of the backend's own reports, and nothing of a tool's
+ *  output. */
 export interface DownloadProgress {
 	line: string;
 }
@@ -3227,10 +3228,14 @@ export function sourcesDiagnostics(opts: ReadOptions = {}): Promise<SourcesDiagn
 }
 
 /**
- * Wipe the SQLite metadata cache (Kitsu responses + title-match
- * mappings). Does NOT touch the watch-history file or the on-disk
- * image cache. Used by the diagnostics "Clear metadata cache" button
- * when cached data goes stale.
+ * Empty the SQLite metadata cache of what was fetched from a service
+ * (Kitsu and AniList answers, title matches, the video sources'
+ * findings), keeping the rows that are the viewer's own: watch stamps,
+ * links, the Continue card a play came from, the reverse mapping a
+ * play stored, download folders, the dub self-check's counted marks.
+ * Does NOT touch the watch-history file or the on-disk image cache.
+ * Used by the diagnostics "Clear metadata cache" button when cached
+ * data goes stale.
  */
 export function metaCacheClear(): Promise<void> {
 	return deleteJson<void>('/api/cache');

@@ -72,7 +72,7 @@ describe('openChangeShow', () => {
 		expect(d.open).toHaveBeenCalledTimes(1);
 	});
 
-	it('opens nothing when the press no longer holds the page after the wait', async () => {
+	it('opens nothing when the press no longer holds the page after the wait, or the wait ran out', async () => {
 		const d = deps({ refreshing: () => true, rowSettled: async () => false });
 		await openChangeShow(d);
 		expect(d.open).not.toHaveBeenCalled();

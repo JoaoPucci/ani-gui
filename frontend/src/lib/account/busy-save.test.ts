@@ -365,18 +365,22 @@ describe('a held write and a newer one that covers part of it', () => {
 		expect(held).toHaveBeenCalledTimes(1);
 	});
 
-	it("takes the older write's notice down as soon as a newer write starts", async () => {
+	it("keeps the older write's notice up through a newer write's start that leaves it a field", async () => {
+		// The status is still the older write's to send: it is still
+		// waiting, and its notice is the one the show's waiting writes have.
 		const held = vi
 			.fn<() => Promise<string>>()
 			.mockRejectedValueOnce(refused(5))
 			.mockResolvedValue('held');
 		const pending = saveWhenTrackerAllows('anilist', '23', held, ['status', 'progress']);
 		await vi.advanceTimersByTimeAsync(0);
-		expect(busyNotices()).toHaveLength(1);
+		const shown = busyNotices();
+		expect(shown).toHaveLength(1);
 		await saveWhenTrackerAllows('anilist', '23', async () => 'p', ['progress']);
-		expect(busyNotices()).toEqual([]);
+		expect(busyNotices().map((t) => t.id)).toEqual(shown.map((t) => t.id));
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(await pending).toBe('held');
+		expect(busyNotices()).toEqual([]);
 	});
 });
 
@@ -461,6 +465,44 @@ describe('a held write dropped while it waits', () => {
 		expect(write).toHaveBeenCalledTimes(2);
 	});
 
+	it('counts down a wait the tracker asked for during an account change that ends on the same user', async () => {
+		// The write's try is out when the account change starts, and AniList
+		// answers it with a rate limit while the change is under way. The
+		// change may end on the same user: the wait is sat out under its
+		// countdown, and the write goes at its end.
+		let answer: (e: unknown) => void = () => {};
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockImplementationOnce(() => new Promise<string>((_, reject) => (answer = reject)))
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '99', write, undefined, { user: 'u1' }).catch(
+			(e: unknown) => e
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.beginAccountChange('anilist');
+		answer(refused(10));
+		await vi.advanceTimersByTimeAsync(0);
+		const counting = (seconds: number) =>
+			m.account_busy_saving({ provider: m.account_provider_anilist(), seconds });
+		expect(
+			busyNotices().map((t) => t.message),
+			'the wait, during the change'
+		).toEqual([counting(10)]);
+		await vi.advanceTimersByTimeAsync(2000);
+		accountStore.setConnected('anilist', as('u1'));
+		for (let second = 3; second < 10; second++) {
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(
+				busyNotices().map((t) => t.message),
+				`${second} s into the wait`
+			).toEqual([counting(10 - second)]);
+		}
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await pending).toBe('saved');
+		expect(write).toHaveBeenCalledTimes(2);
+		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
+	});
+
 	it('is dropped within a second once a reconnect ends on another user', async () => {
 		const { write, pending } = heldUnderU1('93', 60);
 		await vi.advanceTimersByTimeAsync(0);
@@ -472,13 +514,82 @@ describe('a held write dropped while it waits', () => {
 		expect(write).toHaveBeenCalledTimes(1);
 	});
 
-	it('is dropped at the end of its wait while the reconnect is still under way', async () => {
+	it('waits past the end of its wait for a reconnect still under way, and goes when it ends on the same user', async () => {
 		const { write, pending } = heldUnderU1('94', 5);
 		await vi.advanceTimersByTimeAsync(0);
 		accountStore.setConnecting('anilist');
-		await vi.advanceTimersByTimeAsync(5000);
-		expect(await pending).toBeInstanceOf(SupersededError);
+		await vi.advanceTimersByTimeAsync(5000 + 30_000);
+		expect(write, 'nothing is sent while the reconnect is under way').toHaveBeenCalledTimes(1);
+		expect(
+			busyNotices().map((t) => t.message),
+			'the notice stays up, saying the save is going'
+		).toEqual([m.account_busy_saving_now({ provider: m.account_provider_anilist() })]);
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await pending).toBe('saved');
+		expect(write).toHaveBeenCalledTimes(2);
+		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
+	});
+
+	it('waits for an account change under way when its first try is due, and goes when it ends on the same user', async () => {
+		// Listed under u1 by its fan-out, which then awaited; the account
+		// change started meanwhile. The write is still u1's if the change
+		// ends on u1.
+		accountStore.beginAccountChange('anilist');
+		const write = vi.fn<() => Promise<string>>().mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '89', write, undefined, { user: 'u1' }).catch(
+			(e: unknown) => e
+		);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(write, 'nothing is sent while the change is under way').not.toHaveBeenCalled();
+		accountStore.setConnected('anilist', as('u1'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await pending).toBe('saved');
 		expect(write).toHaveBeenCalledTimes(1);
+	});
+
+	it('ends with its last refusal when the reconnect it waits on is still under way six minutes on', async () => {
+		// The main process gives up on a browser sign-in after five
+		// minutes; a write waits on one a minute past that, and no longer,
+		// and is then not saved: its refusal is the caller's to report.
+		const last = refused(5);
+		const write = vi
+			.fn<() => Promise<string>>()
+			.mockRejectedValueOnce(last)
+			.mockResolvedValue('saved');
+		const pending = saveWhenTrackerAllows('anilist', '88', write, undefined, { user: 'u1' }).catch(
+			(e: unknown) => e
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.setConnecting('anilist');
+		await vi.advanceTimersByTimeAsync(5000 + 6 * 60_000 - 1000);
+		expect(busyNotices(), 'still waiting on the reconnect').toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await pending).toBe(last);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(busyNotices(), 'the notice goes with the write').toEqual([]);
+	});
+
+	it('is let go of within a second when a newer write takes it over while it waits on a reconnect', async () => {
+		// The write's wait ends during an account change, and it waits on
+		// the change. A newer write of the show, made during the change and
+		// so never sent, covers every field it had: nothing the change ends
+		// on can bring it back, and it goes without a word.
+		const { write, pending } = heldUnderU1('87', 5);
+		await vi.advanceTimersByTimeAsync(0);
+		accountStore.beginAccountChange('anilist');
+		await vi.advanceTimersByTimeAsync(5000);
+		const newer = saveWhenTrackerAllows('anilist', '87', async () => 'newer', undefined, {
+			user: null
+		}).catch((e: unknown) => e);
+		await vi.advanceTimersByTimeAsync(1000);
+		let ended: unknown = 'still waiting';
+		void pending.then((e) => (ended = e));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ended, 'let go of within a second').toBeInstanceOf(SupersededError);
+		expect(write).toHaveBeenCalledTimes(1);
+		expect(busyNotices()).toEqual([]);
+		expect(await newer).toBeInstanceOf(SupersededError);
 	});
 
 	it('is dropped within a second once the account is disconnected', async () => {

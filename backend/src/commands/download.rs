@@ -43,6 +43,8 @@ mod resume;
 use resume::resumed_partials;
 #[path = "download_scratch.rs"]
 mod scratch;
+#[path = "download_split.rs"]
+mod split;
 use scratch::*;
 
 /// A download's report while a play in the video sources is still
@@ -408,6 +410,7 @@ where
         master_url: resolved.master_url,
         referer: resolved.referer,
         subtitles: resolved.subtitles,
+        separate_audio: resolved.separate_audio,
     };
     super::download_episode_transfer::transfer_episode(
         state,
@@ -416,6 +419,7 @@ where
         quality,
         path_env,
         &args.mode,
+        &dest,
         &mut on_progress,
     )
     .await?;
@@ -543,7 +547,8 @@ fn at_target(path: &std::path::Path) -> AtTarget {
         // Only a missing path is a free one. Every other error was
         // read as free too, which turned an unreadable folder into a
         // finished download: the transfer check reads "not an episode"
-        // as the tool having written nothing, and that ends happily.
+        // as the tool having written nothing, which then ended happily
+        // and now fails as the tool's error, the wrong report either way.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return AtTarget::Nothing,
         Err(_) => return AtTarget::Unreadable,
     };
@@ -1240,19 +1245,13 @@ pub(crate) fn ffmpeg_referer_args(referer: Option<&str>) -> Vec<String> {
 }
 
 /// What a transfer that did not fail left at the episode's name.
-/// A tool can exit cleanly having written nothing, and that has
-/// always ended as a success with no file published; the caller
-/// that puts sidecars beside the episode needs to know which
-/// success it was, since a sidecar beside no media is one the next
-/// attempt keeps as the user's own.
+/// A tool that exits cleanly having written nothing fails the
+/// transfer, so there is one answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Transferred {
     /// The episode is at its name: this transfer put it there, or
     /// found it there — before spawning a tool, or when publishing.
     Episode,
-    /// The tool exited cleanly having written nothing, and nothing
-    /// is at the name.
-    Nothing,
 }
 
 /// The unpaced entry point the tests drive: [`spawn_download_tool_paced`]
@@ -1315,8 +1314,8 @@ where
         timeout,
         on_line,
         pacing,
+        &super::download_audio::ToolSelection::default(),
         None,
-        &[],
     )
     .await
 }
@@ -1346,10 +1345,14 @@ where
 /// `path_env` is the PATH searched for the tools — the caller passes
 /// the process environment; tests stage stub executables.
 ///
-/// `audio` is the audio the download starts on: yt-dlp selects that
-/// language's rendition, and the ffmpeg fallback discards the others'
-/// ([`super::download_audio`]). `None` leaves both tools to the
-/// master's default.
+/// `selection` is what the tools are told of the master
+/// ([`super::download_audio::ToolSelection`]): the audio the download
+/// starts on, which yt-dlp selects by language and the ffmpeg fallback
+/// keeps by discarding the others' ([`super::download_audio`]) — with
+/// no hint, both tools keep the master's default — and the variants a
+/// set quality leaves out of the fallback's selection. Whether yt-dlp
+/// fetches the video and the audio apart is the source's
+/// ([`StreamSource::separate_audio`]), as the resolve read it.
 ///
 /// # Errors
 /// [`AniError::ParseFailed`] when the stream is not an http(s) URL
@@ -1376,12 +1379,13 @@ pub(crate) async fn spawn_download_tool_for<F>(
     timeout: std::time::Duration,
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
-    audio: Option<&crate::scraper::audio_track::AudioHint>,
-    video_discards: &[u64],
+    selection: &super::download_audio::ToolSelection,
+    root: Option<&std::path::Path>,
 ) -> Result<Transferred>
 where
     F: FnMut(&str) + Send,
 {
+    let audio = selection.audio.as_ref();
     let master_url = source.master_url.as_str();
     // yt-dlp takes the stream as a bare argument among its options: one
     // from the provider's answer that is not an http(s) URL could read
@@ -1477,7 +1481,7 @@ where
     // Everything below writes here. Nothing is at the target until a
     // whole file exists, so a half transfer is never sitting under the
     // name the dock, the file manager and every other download read.
-    let mut scratch = Scratch::for_target(&target).await?;
+    let mut scratch = Scratch::for_target(&target, root).await?;
     // The ceiling guards a hung tool. A paced run is slow by design
     // and ends the moment playback stops, so it runs under a ceiling
     // of its own; a wait for the lane while playback is live ends the
@@ -1490,11 +1494,31 @@ where
     // again.
     let mut relayed_run_failed = false;
     if let Some(exe) = ytdlp {
+        // A master whose audio sits in renditions of its own is fetched
+        // as two parts and joined by ffmpeg ([`split`]).
+        let plan = split::plan(
+            source.separate_audio,
+            audio,
+            ffmpeg.as_deref(),
+            child_path.as_deref(),
+        )?;
         // Supervised: a run ends by exiting, by failing, or by playback
         // starting or stopping under it — then the tool is down and the
         // next run resumes its fragments at the other pace.
         let mut live = pacing.is_live();
         let (e, repackage_failed, failed_relayed) = loop {
+            // A split run taken down once both parts were whole has
+            // nothing left to fetch: the next step is the join.
+            if split::fetched(plan.as_ref(), &scratch.path) {
+                match split::exited(plan.as_ref(), &scratch, &target, deadline, on_line).await {
+                    split::Next::Done(done) => return done,
+                    // No run fetched in this turn, through the relay or
+                    // otherwise: what fails here is the join's.
+                    split::Next::RunFailed(e) | split::Next::Fallback(e) => {
+                        break (e, false, false)
+                    }
+                }
+            }
             // Paced runs take the app's one lane in turn, so two
             // downloads beside the player put one yt-dlp against the
             // host, not one each. Waiting ends when the lane opens or
@@ -1549,12 +1573,13 @@ where
                 run_referer,
                 source_url,
                 &scratch.path,
+                split::output_suffix(plan.as_ref()),
                 quality,
                 fragments,
                 rate,
                 relayed.is_some(),
             );
-            cmd.args(super::download_audio::ytdlp_format(audio));
+            cmd.args(split::format(plan.as_ref(), audio));
             tracing::info!(
                 fragments,
                 rate_limit = rate.unwrap_or("none"),
@@ -1583,7 +1608,7 @@ where
                 run_deadline,
                 on_line,
                 &mut repackage_failed,
-                resumed_partials(&scratch.path),
+                split::resumed_for(plan.as_ref(), &scratch.path),
                 pacing.until_live_changes(live),
             )
             .await;
@@ -1593,7 +1618,18 @@ where
                 deadline += started.elapsed();
             }
             match run {
-                Ok(ToolRun::Exited) => return finish(&scratch, &target, on_line).await,
+                Ok(ToolRun::Exited) => {
+                    match split::exited(plan.as_ref(), &scratch, &target, deadline, on_line).await {
+                        split::Next::Done(done) => return done,
+                        // A clean exit that left no episode is a failed
+                        // run, and falls back to ffmpeg as one that
+                        // exited non-zero does.
+                        split::Next::RunFailed(e) => break (e, false, relayed.is_some()),
+                        // A join that failed, or a part the master may
+                        // carry in its variants, is not the relay's doing.
+                        split::Next::Fallback(e) => break (e, false, false),
+                    }
+                }
                 Ok(ToolRun::Interrupted) => {
                     live = pacing.is_live();
                     tracing::info!(
@@ -1713,11 +1749,14 @@ where
             .args(ffmpeg_referer_args(input_referer))
             .args(ffmpeg_pace_args(live && relayed.is_none()))
             .args(super::download_audio::ffmpeg_discards(audio))
-            .args(super::download_audio::ffmpeg_video_discards(video_discards))
+            .args(super::download_audio::ffmpeg_video_discards(
+                &selection.video_discards,
+            ))
             .arg("-i")
             .arg(input)
             .arg("-c")
             .arg("copy")
+            .args(super::download_audio::ffmpeg_language_tag(audio))
             .arg(&scratch.path);
         cmd
     };
@@ -1874,10 +1913,11 @@ where
     F: FnMut(&str) + Send,
 {
     // A tool that exits cleanly having written nothing leaves nothing
-    // to install. That has always ended as a success here, and
-    // changing it is a separate argument from where the file gets
-    // written; the answer says so, for whoever would put something
-    // beside the episode.
+    // to install, and no episode where the user asked for one: the
+    // run failed, as one whose tool stopped with an error did.
+    // It is never yt-dlp skipping a file it already has: a skip leaves
+    // that file at the scratch, which publishes, and an episode already
+    // at its name ends the download before a tool is spawned.
     //
     // An empty file is the same event with one more syscall in it, and
     // publishing one would put a name in the user's folder that reads
@@ -1891,9 +1931,15 @@ where
         AtTarget::Episode => {}
         // Not being able to look at the scratch path is not the same
         // as the tool having written nothing there. Reported as the
-        // latter, it ends the download happily with no file published.
+        // latter, it would fail as the tool's error, the wrong report.
         AtTarget::Unreadable => return Err(AniError::Io),
-        _ => return Ok(Transferred::Nothing),
+        _ => {
+            tracing::warn!(
+                target = %target.display(),
+                "download: the tool exited cleanly having written nothing"
+            );
+            return Err(tool_exited());
+        }
     }
     // Publication decides the file's fate from here: installed under
     // the episode's name, or removed because someone else got there.
@@ -2006,19 +2052,23 @@ fn ytdlp_command(
     referer: Option<&str>,
     master_url: &str,
     scratch: &std::path::Path,
+    parts: &str,
     quality: Option<&str>,
     fragments: u32,
     rate_limit: Option<&str>,
     relayed: bool,
 ) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(exe);
+    let mut cmd = tokio::process::Command::new(ytdlp_output::anchored(exe));
     if let Some(p) = child_path {
-        cmd.env("PATH", p);
+        cmd.env("PATH", ytdlp_output::anchored_search_path(p));
     }
     // The run the app built, not one a user's configuration file
     // reshapes: a configured --no-progress, --quiet or downloader
     // silences the progress line the meter reads.
     cmd.arg("--ignore-config")
+        // No update check, so no notice that this yt-dlp is old: four
+        // raw English lines on stderr, which would reach the dock.
+        .arg("--no-update")
         .args(ytdlp_referer_args(referer))
         .arg(master_url)
         // Every download is a finished episode. yt-dlp guesses live
@@ -2054,7 +2104,15 @@ fn ytdlp_command(
         cmd.arg("--proxy").arg("");
         never_proxy_the_relay(&mut cmd);
     }
-    cmd.arg("-o").arg(scratch);
+    // In the scratch's folder, with its bare name: yt-dlp expands
+    // variables in an -o, and the folder's name is the user's. A split
+    // run's parts are numbered after the name ([`split::output_suffix`]).
+    let (folder, mut name) = ytdlp_output::ytdlp_output(scratch);
+    if let Some(folder) = folder {
+        cmd.current_dir(folder);
+    }
+    name.push(parts);
+    cmd.arg("-o").arg(name);
     // v5 downloads the variant select_quality chose; the same
     // preference expressed through yt-dlp's format sort.
     match quality {
@@ -2086,6 +2144,24 @@ fn tool_lost() -> AniError {
     AniError::Scraper {
         failure: DownloadToolFailure::Lost,
     }
+}
+
+/// The error for a tool that stopped before the file was finished: it
+/// exited non-zero, or cleanly having written nothing.
+fn tool_exited() -> AniError {
+    AniError::Scraper {
+        failure: DownloadToolFailure::Exited,
+    }
+}
+
+/// Whether `e` is [`tool_exited`]'s.
+fn is_tool_exited(e: &AniError) -> bool {
+    matches!(
+        e,
+        AniError::Scraper {
+            failure: DownloadToolFailure::Exited
+        }
+    )
 }
 
 /// Run one download tool to completion, streaming its stderr lines and
@@ -2236,6 +2312,11 @@ where
     tool_end::taken_down(&mut child, outcome).await
 }
 
+#[path = "download_work_folder.rs"]
+mod work_folder;
+#[path = "download_ytdlp_output.rs"]
+pub(crate) mod ytdlp_output;
+
 #[cfg(test)]
 #[path = "download_prop_test.rs"]
 mod prop_tests;
@@ -2247,7 +2328,17 @@ mod tests;
 #[cfg(all(test, unix))]
 #[path = "download_parts_flow_test.rs"]
 mod parts_flow_tests;
+#[cfg(all(test, unix))]
+#[path = "download_ytdlp_output_flow_test.rs"]
+mod ytdlp_output_flow_tests;
 
 #[cfg(all(test, unix))]
 #[path = "download_audio_flow_test.rs"]
 mod audio_flow_tests;
+// The real yt-dlp, ffmpeg and ffprobe, where CI installs them: the
+// packages' own yt-dlp, and Linux's ffmpeg from the distribution,
+// Windows' the installer's own build. The module says why macOS is
+// left out.
+#[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
+#[path = "download_audio_real_tools_test.rs"]
+mod audio_real_tools_tests;

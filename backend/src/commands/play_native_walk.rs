@@ -14,7 +14,9 @@ use super::play_native_transient::{attempt_at, Transients, WalkStage};
 /// pool, and classify the miss — the same alias-recovery,
 /// walk-stopping, clean-miss and transient-verdict semantics as
 /// [`resolve_native`], without the episode chain: a transient failure
-/// is reported as what it was ([`Transients`]), never substituted.
+/// is reported as what it was ([`Transients`]), never substituted, and
+/// a search whose request never reached the site asks no further name
+/// of it ([`Provider::last_attempt_unreached`]).
 /// Gate admission is the transport's job here exactly as there:
 /// callers pass a client whose fetch is gated.
 ///
@@ -143,7 +145,14 @@ pub async fn pick_native_walk_heard<P: Provider + ?Sized>(
                 });
             }
             Err(e) => {
+                // Read before anything else asks the client.
+                let unreached = client.last_attempt_unreached();
                 transients.note(WalkStage::Search, e, attempt_at(client));
+                // A site the request never reached is not reached for
+                // the next name either ([`Provider::last_attempt_unreached`]).
+                if unreached {
+                    break;
+                }
             }
         }
     }
@@ -176,3 +185,11 @@ mod tests;
 #[cfg(test)]
 #[path = "play_native_walk_fixture_test.rs"]
 mod fixture_tests;
+
+#[cfg(test)]
+#[path = "play_native_walk_unreached_test.rs"]
+mod unreached_tests;
+
+#[cfg(test)]
+#[path = "play_native_walk_unreached_prop_test.rs"]
+mod unreached_prop_tests;

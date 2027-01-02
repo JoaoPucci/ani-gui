@@ -177,11 +177,23 @@ pub trait Fetch: Send + Sync {
     fn awaiting_admission(&self) -> bool {
         false
     }
+
+    /// Whether this transport's latest request failed before it
+    /// reached its host: the request was never sent, so the host never
+    /// saw it ([`crate::scraper::unreached`]). The next request to the
+    /// same host meets the same failure, which is what a walk of a
+    /// site's names reads it for. A request answered with a redirect
+    /// reads by the hop that ended it. False for a request answered,
+    /// one that failed after it was sent, before any request, and from
+    /// a transport that cannot tell — what this default says.
+    fn last_attempt_unreached(&self) -> bool {
+        false
+    }
 }
 
 /// Production transport: a curl-impersonate binary spawned per
 /// request with the script's own flags.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct CurlImpersonateFetch {
     exe: PathBuf,
     /// The matched candidate's target, passed as `--impersonate` when
@@ -192,6 +204,24 @@ pub struct CurlImpersonateFetch {
     /// relative to it. See [`trust_args`].
     ca_bundle_dir: Option<PathBuf>,
     deadline: std::time::Duration,
+    /// Whether the latest request failed before it reached its host
+    /// ([`Fetch::last_attempt_unreached`]): cleared as each request
+    /// starts, set by the transfer that failed so.
+    unreached: std::sync::atomic::AtomicBool,
+}
+
+/// A copy is a transport of its own: the same executable and flags,
+/// and no latest request yet.
+impl Clone for CurlImpersonateFetch {
+    fn clone(&self) -> Self {
+        Self {
+            exe: self.exe.clone(),
+            impersonate: self.impersonate,
+            ca_bundle_dir: self.ca_bundle_dir.clone(),
+            deadline: self.deadline,
+            unreached: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
 }
 
 /// Executable-name suffixes the platform's binaries carry. Windows
@@ -257,6 +287,7 @@ impl CurlImpersonateFetch {
                             impersonate: cand.impersonate,
                             ca_bundle_dir,
                             deadline: FETCH_TIMEOUT,
+                            unreached: std::sync::atomic::AtomicBool::new(false),
                         });
                     }
                 }
@@ -272,6 +303,7 @@ impl CurlImpersonateFetch {
                             impersonate: cand.impersonate,
                             ca_bundle_dir: None,
                             deadline: FETCH_TIMEOUT,
+                            unreached: std::sync::atomic::AtomicBool::new(false),
                         });
                     }
                 }
@@ -543,6 +575,8 @@ impl Fetch for CurlImpersonateFetch {
     /// A request that is not held is one transfer, curl's own `-L`
     /// chain, and never enters the hop loop.
     async fn fetch(&self, req: &FetchRequest) -> Result<FetchResponse> {
+        self.unreached
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         let transfer = async {
             if req.held_to_origin {
                 self.follow_on_origin(req).await
@@ -553,6 +587,10 @@ impl Fetch for CurlImpersonateFetch {
         tokio::time::timeout(self.deadline, transfer)
             .await
             .unwrap_or(Err(AniError::Timeout))
+    }
+
+    fn last_attempt_unreached(&self) -> bool {
+        self.unreached.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -626,6 +664,10 @@ impl CurlImpersonateFetch {
                 }
                 Ok(Err(e)) => {
                     tracing::debug!(url = %redacted_url(url), exe = %self.exe.display(), error = %e, "transport spawn failed");
+                    // The request went nowhere, and the next one, through
+                    // the same executable, goes nowhere either.
+                    self.unreached
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
                     return Err(AniError::Network);
                 }
             }
@@ -645,6 +687,10 @@ impl CurlImpersonateFetch {
                 code = ?output.status.code(),
                 stderr = %scrub_stderr(&stderr, url),
                 "transport child failed"
+            );
+            self.unreached.store(
+                crate::scraper::unreached::never_reached(output.status.code(), &stderr),
+                std::sync::atomic::Ordering::SeqCst,
             );
             return Err(crate::scraper::dns_failure::curl_failure(
                 output.status.code(),
@@ -700,3 +746,7 @@ mod tests;
 #[cfg(test)]
 #[path = "fetch_prop_test.rs"]
 mod fetch_prop_tests;
+
+#[cfg(test)]
+#[path = "fetch_reach_test.rs"]
+mod reach_tests;

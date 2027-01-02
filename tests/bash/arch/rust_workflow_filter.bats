@@ -112,6 +112,27 @@ outputs() { printf 'relevant=%s\npicker=%s\ntracker_map=%s' "$1" "$2" "$3"; }
     [ "$output" = "$(outputs true false false)" ]
 }
 
+@test "the Windows fetcher selects the Rust pipeline only: its test leg reads the yt-dlp and ffmpeg pins" {
+    head=$(change electron/scripts/fetch-windows-deps.mjs)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
+@test "the module the fetchers import selects the Rust pipeline only" {
+    head=$(change electron/lib/dep-staging.cjs)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
+@test "the Linux fetcher selects the Rust pipeline only: its test leg reads the yt-dlp pin" {
+    head=$(change electron/scripts/fetch-linux-deps.mjs)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
 @test "the toolchain pin selects the Rust pipeline only" {
     head=$(change rust-toolchain.toml)
     run filter pull_request "$base" "$head"
@@ -244,6 +265,16 @@ outputs() { printf 'relevant=%s\npicker=%s\ntracker_map=%s' "$1" "$2" "$3"; }
     # .github/actions/apt-install, so a change touching only the action
     # has to run the jobs that exercise it.
     head=$(change .github/actions/apt-install/action.yml)
+    run filter pull_request "$base" "$head"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(outputs true false false)" ]
+}
+
+@test "the bundled yt-dlp install selects the Rust pipeline only" {
+    # The test and coverage jobs put the packages' yt-dlp on PATH
+    # through .github/actions/bundled-ytdlp, so a change touching only
+    # the action has to run the jobs that exercise it.
+    head=$(change .github/actions/bundled-ytdlp/action.yml)
     run filter pull_request "$base" "$head"
     [ "$status" -eq 0 ]
     [ "$output" = "$(outputs true false false)" ]

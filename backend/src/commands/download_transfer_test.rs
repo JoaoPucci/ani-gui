@@ -22,9 +22,10 @@ impl Respond for UntilFlag {
 fn stage_tool(dir: &std::path::Path, script: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let p = dir.join("yt-dlp");
-    // Writes `video` to whatever path follows `-o`, where a real
+    // Writes `video` to the path that follows `-o`, read as yt-dlp reads
+    // its output template: every `%%` a single `%`. That is where a real
     // downloader puts its output.
-    let writes_output = "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; fi; prev=\"$a\"; done";
+    let writes_output = "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; fi; prev=\"$a\"; done";
     std::fs::write(
         &p,
         format!("#!/bin/sh\n{script}\n{writes_output}\nexit 0\n"),
@@ -50,6 +51,7 @@ fn source(server: &MockServer) -> StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: Some("https://embed.example/".into()),
         subtitles: vec![track(server)],
+        separate_audio: false,
     }
 }
 
@@ -87,6 +89,7 @@ async fn sidecars_are_fetched_while_the_transfer_runs() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect("the transfer completes");
@@ -133,6 +136,7 @@ async fn a_failed_transfer_does_not_wait_on_a_stalling_track() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect_err("the transfer failed");
@@ -222,6 +226,7 @@ async fn a_failed_transfer_leaves_no_sidecar_it_fetched() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect_err("the transfer failed");
@@ -277,6 +282,7 @@ async fn a_sidecar_takes_its_name_only_once_the_transfer_has_succeeded() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect("the transfer completes");
@@ -292,12 +298,12 @@ async fn a_sidecar_takes_its_name_only_once_the_transfer_has_succeeded() {
     );
 }
 
-/// A tool can exit cleanly having written nothing — the transfer
-/// has always ended as a success then, with no file published — and
-/// a sidecar installed beside no media is one the next attempt keeps
-/// as the user's own and cannot refresh. The staged tracks are
-/// installed only once the episode is at its name; with nothing
-/// there, they drop with their scratches and the names stay free.
+/// A tool can exit cleanly having written nothing. That fails the
+/// transfer, and a sidecar installed beside no media is one the next
+/// attempt keeps as the user's own and cannot refresh: the staged
+/// tracks are installed only once the episode is at its name, and
+/// with nothing there they drop with their scratches and the names
+/// stay free.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_tool_that_writes_nothing_installs_no_sidecar() {
@@ -314,7 +320,7 @@ async fn a_tool_that_writes_nothing_installs_no_sidecar() {
     // Exits before the stub's output line runs: a clean exit with
     // nothing at the output path.
     let path_env = stage_tool(bin.path(), "sleep 1\nexit 0");
-    let written = transfer_with_sidecars(
+    let failed = transfer_with_sidecars(
         &reqwest::Client::new(),
         &crate::proxy::host_budget::HostBudget::fresh(),
         &source(&server),
@@ -326,14 +332,22 @@ async fn a_tool_that_writes_nothing_installs_no_sidecar() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
-    .await
-    .expect("a tool that writes nothing is not a failed transfer");
+    .await;
+    assert!(
+        matches!(
+            failed,
+            Err(crate::error::AniError::Scraper {
+                failure: crate::error::DownloadToolFailure::Exited
+            })
+        ),
+        "a tool that writes nothing fails the transfer: {failed:?}"
+    );
     assert!(
         !dest.path().join("Show Episode 1.mp4").exists(),
         "nothing was published"
     );
-    assert!(written.is_empty(), "no sidecar is reported beside no media");
     assert_eq!(
         vtt_entries(dest.path()),
         Vec::<String>::new(),
@@ -376,6 +390,7 @@ async fn sidecars_install_beside_an_episode_already_at_its_name() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect("having the episode already is not a failure");
@@ -462,6 +477,7 @@ async fn sidecars_beside_live_playback_are_fetched_one_at_a_time() {
         &mut |_| {},
         &pacing,
         "",
+        None,
     )
     .await
     .expect("the transfer completes");
@@ -581,6 +597,7 @@ async fn the_shows_folder_is_made_first_or_the_transfer_fails_before_fetching() 
                 &mut |_| {},
                 &super::super::download_pacing::Pacing::never(),
                 "",
+                None,
             )
             .await
         }

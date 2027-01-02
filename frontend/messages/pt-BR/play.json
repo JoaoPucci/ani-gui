@@ -46,6 +46,7 @@
 	"now_playing_episode_label": "Episódio {episode}",
 	"now_playing_episodes_label": "Episódios {range}",
 	"now_playing_single_label": "Assistindo",
+	"episode_held_short": "Indisponível",
 	"episode_nav_aria_label": "Navegação de episódios",
 	"episode_nav_previous_aria_label": "Episódio anterior",
 	"episode_nav_next_aria_label": "Próximo episódio",

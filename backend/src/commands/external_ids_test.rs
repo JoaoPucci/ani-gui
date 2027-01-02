@@ -36,6 +36,9 @@ fn state_with_kitsu(kitsu_uri: &str) -> crate::scratch::Scratch<Arc<AppState>> {
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     });
     dirs.hold(state)
@@ -225,6 +228,131 @@ async fn two_concurrent_cold_reads_of_one_show_cost_one_kitsu_request() {
     assert_eq!(first.expect("first read"), want);
     assert_eq!(second.expect("second read"), want);
     // `.expect(1)`: one Kitsu request served both.
+}
+
+/// Two app states reading one show at once each ask their own Kitsu,
+/// and neither waits for the other: a read in flight is shared within
+/// a state and its copies, whose cache the read that waited then
+/// reads, never across two states, which each keep their own. The
+/// backend runs one state, but the test binary's states each keep
+/// their own, nearly all of them read show 1, and one wait per show
+/// for every state queued each test's read behind whatever held up
+/// every other test's.
+#[tokio::test]
+async fn two_states_reading_one_show_at_once_do_not_wait_on_each_other() {
+    let body = mappings_body("14", &[("myanimelist/anime", 31)]);
+    let held_kitsu = MockServer::start().await;
+    let (hold, gate) = crate::held::gate();
+    Mock::given(method("GET"))
+        .and(path("/anime/14"))
+        .respond_with(crate::held::Held::new(
+            hold,
+            ResponseTemplate::new(200).set_body_string(body.clone()),
+        ))
+        .mount(&held_kitsu)
+        .await;
+    let free_kitsu =
+        kitsu_answering("14", ResponseTemplate::new(200).set_body_string(body), 1).await;
+    let held = state_with_kitsu(&held_kitsu.uri());
+    let free = state_with_kitsu(&free_kitsu.uri());
+
+    let first = external_ids_for(&held, "14");
+    let second = async {
+        // The first state's read is out, and held at its Kitsu.
+        gate.asked().await;
+        let read = external_ids_for(&free, "14");
+        tokio::pin!(read);
+        // Given as long as the held helpers give a waiter to come, and
+        // then let go, so a read that waits ends the test rather than
+        // hanging it.
+        let read = tokio::select! {
+            ids = &mut read => Some(ids),
+            () = tokio::time::sleep(std::time::Duration::from_secs(30)) => None,
+        };
+        gate.release();
+        read
+    };
+    let (first, second) = tokio::join!(first, second);
+
+    let want = ExternalIds {
+        mal: Some(31),
+        anilist: None,
+    };
+    let second = second.expect("the second state's read waited for the first state's");
+    assert_eq!(second.expect("second read"), want);
+    assert_eq!(first.expect("first read"), want);
+}
+
+/// A copy of the app state and the state it was copied from read one
+/// show's ids at once, and Kitsu is asked once. A held-back fill's
+/// retry runs on such a copy: it shares the state's cache and its
+/// Kitsu, so a second request would ask Kitsu what the first is
+/// already fetching into the cache both read.
+#[tokio::test]
+async fn a_copy_of_the_state_joins_its_originals_read_of_a_show() {
+    let body = mappings_body("14", &[("myanimelist/anime", 31)]);
+    let kitsu = MockServer::start().await;
+    let (hold, gate) = crate::held::gate();
+    Mock::given(method("GET"))
+        .and(path("/anime/14"))
+        .respond_with(crate::held::Held::new(
+            hold,
+            ResponseTemplate::new(200).set_body_string(body),
+        ))
+        .mount(&kitsu)
+        .await;
+    let state = state_with_kitsu(&kitsu.uri());
+    let copy: AppState = AppState::clone(&state);
+
+    let first = external_ids_for(&state, "14");
+    let second = async {
+        // The original's read is out, held at Kitsu, and holds the
+        // show's lock: the map's handle, the read's, and this one.
+        gate.asked().await;
+        let lock = super::in_flight(&state, "14");
+        let read = external_ids_for(&copy, "14");
+        tokio::pin!(read);
+        // The copy's read comes to the original's lock, or, after as
+        // long as the held helpers give a waiter to come (30 s), the
+        // gate is let go and whatever the copy sent Kitsu is counted
+        // below. Not `held::shared`, whose panic would end the test
+        // before the count says what went wrong.
+        let came = async {
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+            while Arc::strong_count(&lock) <= 3 && tokio::time::Instant::now() < deadline {
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        };
+        tokio::select! {
+            ids = &mut read => {
+                gate.release();
+                return ids;
+            }
+            () = came => {}
+        }
+        drop(lock);
+        gate.release();
+        read.await
+    };
+    let (first, second) = tokio::join!(first, second);
+
+    let want = ExternalIds {
+        mal: Some(31),
+        anilist: None,
+    };
+    assert_eq!(first.expect("the original's read"), want);
+    assert_eq!(second.expect("the copy's read"), want);
+    let asked = kitsu
+        .received_requests()
+        .await
+        .expect("requests recorded")
+        .iter()
+        .filter(|request| request.url.path() == "/anime/14")
+        .count();
+    assert_eq!(
+        asked, 1,
+        "the copy asked Kitsu again for what its original was fetching"
+    );
 }
 
 /// A v1 row with no ids may be what an earlier build kept from a reply

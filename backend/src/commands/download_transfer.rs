@@ -14,7 +14,7 @@
 //! scratch, and takes its name only once the episode is at its own.
 //! A sidecar beside no media would be one the next attempt keeps as
 //! the user's own — a file with bytes at the name is never replaced
-//! — so a transfer that fails, or ends cleanly with nothing written,
+//! — so a transfer that fails, a tool that wrote nothing included,
 //! drops every staged track with its scratch, and the names stay
 //! free for the retry.
 
@@ -30,10 +30,9 @@ use std::path::{Path, PathBuf};
 /// with its scratch, the names untaken. A transfer that finishes
 /// first waits for the tracks still in flight, under the phase's
 /// own deadline, and then the staged tracks are installed at their
-/// names — when the episode is at its own. A tool that exited
-/// cleanly having written nothing is not a failed transfer, and not
-/// one with an episode to sit beside either: the staged tracks drop
-/// the same way, and nothing is reported written.
+/// names — when the episode is at its own. A transfer whose last
+/// tool exited cleanly having written nothing failed: the staged
+/// tracks drop the same way, with no episode to sit beside.
 ///
 /// `mode` is the download's: the tools are told the audio a play in it
 /// starts on ([`super::audio_hint`]), read from the master before the
@@ -43,6 +42,10 @@ use std::path::{Path, PathBuf};
 /// inside the chosen one, on the show's first download — and a folder
 /// that cannot be made is [`crate::error::AniError::Io`], before
 /// anything is fetched.
+///
+/// `root` is the download folder the user chose, which `dest` is in:
+/// the highest folder a transfer's unfinished files may go in
+/// ([`super::download::work_folder`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn transfer_with_sidecars<F>(
     client: &reqwest::Client,
@@ -56,6 +59,7 @@ pub(crate) async fn transfer_with_sidecars<F>(
     on_line: &mut F,
     pacing: &super::download_pacing::Pacing<'_>,
     mode: &str,
+    root: Option<&Path>,
 ) -> Result<Vec<PathBuf>>
 where
     F: FnMut(&str) + Send,
@@ -84,19 +88,13 @@ where
     // The tools read the master themselves, past the proxy's rewrite,
     // so they are told the audio to start on, and the ffmpeg fallback
     // which variants a set quality leaves out — from one read of it,
-    // as background traffic like the transfer's own.
-    let (audio, video_discards) = tool_selection(client, budget, source, quality, mode).await;
+    // as background traffic like the transfer's own. Whether yt-dlp
+    // fetches the audio apart from the video is not this read's to
+    // say: the source carries it from the resolve, whose fetch of the
+    // master validated it, so a read that fails here cannot change it.
+    let selection = tool_selection(client, budget, source, quality, mode).await;
     let mut transfer = std::pin::pin!(super::download::spawn_download_tool_for(
-        source,
-        dest,
-        file_stem,
-        quality,
-        path_env,
-        timeout,
-        on_line,
-        pacing,
-        audio.as_ref(),
-        &video_discards,
+        source, dest, file_stem, quality, path_env, timeout, on_line, pacing, &selection, root,
     ));
     let mut staged = None;
     let transferred = loop {
@@ -107,11 +105,9 @@ where
     };
     // A failure returns here, and the staged claims — held in
     // `staged` or still inside the phase — drop with their scratches.
-    // So do they when the tool wrote nothing: there is no episode
-    // for a sidecar to sit beside.
-    if transferred? == Transferred::Nothing {
-        return Ok(Vec::new());
-    }
+    // A tool that wrote nothing is one: there is no episode for a
+    // sidecar to sit beside.
+    let Transferred::Episode = transferred?;
     let staged = match staged {
         Some(claims) => claims,
         None => sidecars.await,
@@ -122,17 +118,19 @@ where
 /// What the tools are told about `source`'s master for a download in
 /// `mode` at `quality` ([`super::audio_hint`], [`super::download_audio`]):
 /// nothing, without a read, when neither the mode nor the quality asks
-/// for a choice.
+/// for a choice, and nothing when the read fails or runs past its
+/// bound — the tools then start on the audio they choose, and the
+/// fallback takes every variant into its choice.
 async fn tool_selection(
     client: &reqwest::Client,
     budget: &crate::proxy::host_budget::HostBudget,
     source: &StreamSource,
     quality: Option<&str>,
     mode: &str,
-) -> (Option<crate::scraper::audio_track::AudioHint>, Vec<u64>) {
+) -> super::download_audio::ToolSelection {
     let wanted = crate::scraper::audio_track::Wanted::for_mode(mode);
     if wanted.is_none() && matches!(quality, None | Some("best")) {
-        return (None, Vec::new());
+        return super::download_audio::ToolSelection::default();
     }
     let Some(master) = super::audio_hint::read_master(
         client,
@@ -143,11 +141,12 @@ async fn tool_selection(
     )
     .await
     else {
-        return (None, Vec::new());
+        return super::download_audio::ToolSelection::default();
     };
-    let audio = wanted.and_then(|w| crate::scraper::audio_track::hint(&master, w));
-    let video = super::download_audio::other_variant_bitrates(&master, quality);
-    (audio, video)
+    super::download_audio::ToolSelection {
+        audio: wanted.and_then(|w| crate::scraper::audio_track::hint(&master, w)),
+        video_discards: super::download_audio::other_variant_bitrates(&master, quality),
+    }
 }
 
 /// Install every staged track at its name, in the order given, and

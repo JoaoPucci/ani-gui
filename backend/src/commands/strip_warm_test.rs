@@ -86,6 +86,9 @@ fn state_with_kitsu_at(uri: &str) -> crate::scratch::Scratch<std::sync::Arc<AppS
         mal_refresh: crate::meta::mal_user::MalRefreshState::new(),
         account_write_locks: crate::commands::account::AccountWriteLocks::new(),
         availability_refreshes: crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+        ids_reads: crate::commands::IdsReads::new(),
+        detail_reads: crate::commands::DetailReads::new(),
+        fill_lookups: crate::commands::FillLookups::new(),
         flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
     };
     dirs.hold(std::sync::Arc::new(state))
@@ -582,3 +585,6 @@ async fn a_warm_of_shows_kitsu_has_covers_for_asks_no_banner_at_all() {
 
 #[path = "strip_warm_grouping_test.rs"]
 pub(crate) mod grouping;
+
+#[path = "strip_warm_banner_shared_test.rs"]
+mod banner_shared;

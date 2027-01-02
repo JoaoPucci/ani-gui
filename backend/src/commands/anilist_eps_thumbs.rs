@@ -83,20 +83,16 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
 ) -> StreamingListing {
     // Two views filling the same show at once — the episode page and a
     // Continue Watching card — share one lookup: one read of Kitsu's
-    // mappings, one AniList request. Keyed by the app state as well:
-    // the routes share the app's one state, while two states (two tests,
-    // or a held-fill retry's clone of the state) never share, so a retry
-    // always runs a lookup of its own.
-    let shared = format!(
-        "{:p}\u{0}{}\u{0}{kitsu_id}",
-        std::ptr::from_ref(state),
-        anilist_base.unwrap_or("")
-    );
-    let (listing, held) = THUMBS_IN_FLIGHT
-        .run(shared, || {
-            thumbs_for_show_once(state, kitsu_id, anilist_base)
-        })
-        .await;
+    // mappings, one AniList request. Shared within the state
+    // ([`crate::commands::FillLookups`]): the routes share the app's one
+    // state, and a held-fill retry's copy of the state joins a lookup
+    // (never the reverse: `fill_lookups::run_one_way`), while two states
+    // (two tests) never share.
+    let shared = crate::commands::fill_lookups::key(kitsu_id, anilist_base);
+    let lookup = || thumbs_for_show_once(state, kitsu_id, anilist_base);
+    let (listing, held) =
+        crate::commands::fill_lookups::run_one_way(&state.fill_lookups.thumbs, shared, lookup)
+            .await;
     if let Some(e) = &held {
         // Each caller sharing the lookup acts on a listing held back on
         // it in its own task: whichever ran the lookup, a page that
@@ -121,13 +117,19 @@ pub(crate) async fn thumbs_for_show_with_anilist_base(
     listing
 }
 
-/// The thumbnail lookups in flight, by show.
-static THUMBS_IN_FLIGHT: std::sync::LazyLock<crate::meta::inflight::Inflight<Looked>> =
-    std::sync::LazyLock::new(Default::default);
+/// How many callers wait on the lookup of `kitsu_id`'s listing a page
+/// or the strip's warm of `state` leads now, beside the one running it.
+#[cfg(test)]
+pub(crate) fn sharing(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) -> usize {
+    state
+        .fill_lookups
+        .thumbs
+        .sharing(&crate::commands::fill_lookups::key(kitsu_id, anilist_base))
+}
 
 /// What [`thumbs_for_show_once`] answers: the listing, and AniList's
 /// failure when the lookup got no answer from it.
-type Looked = (StreamingListing, Option<AniError>);
+pub(crate) type Looked = (StreamingListing, Option<AniError>);
 
 /// One read-through of the show's thumbnail listing, with AniList's
 /// failure when it got no answer, for each caller sharing it to act on.

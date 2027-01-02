@@ -136,7 +136,8 @@ contextBridge.exposeInMainWorld('aniGui', {
 
 	// Native file picker — same shape as pickDirectory but for a
 	// single file. The settings page uses this to let the user point
-	// at an external-player executable the lookup can't find. `options`
+	// at the external player's or Syncplay's program when the lookup
+	// can't find it. `options`
 	// supports `{ title, defaultPath, filters }` where `filters` is
 	// the Electron OpenDialog filter shape:
 	//   [{ name: "Executables", extensions: ["exe"] }]
