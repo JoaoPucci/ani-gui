@@ -548,7 +548,9 @@ for (const on of [false, true]) {
 					? "Can't be played right now. Click to check again."
 					: 'Not in the streaming catalogue yet. Click to check again.'
 			);
-			await expect(held).toContainText(on ? "Can't be played right now" : 'Not listed yet');
+			// The card says it in one word with the switch on; its tooltip,
+			// above, keeps the sentence.
+			await expect(held).toContainText(on ? 'Unavailable' : 'Not listed yet');
 			await held.click();
 			// The check again finds it as held as before: the notice says so
 			// (drawn, and again for a screen reader), and the player stays

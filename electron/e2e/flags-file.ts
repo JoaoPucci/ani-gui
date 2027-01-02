@@ -16,6 +16,8 @@
  * comment. flags/test_run_probe.spec.ts checks that this produces the
  * backend fixture's signature byte for byte.
  */
+import type { Page } from '@playwright/test';
+import { expect } from './policy-guard';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -76,4 +78,26 @@ export function writeFlagsFile(
 		fs.writeFileSync(`${file}.minisig`, minisign(body, signer, 'flags.json'));
 	}
 	return file;
+}
+
+/** The video sources' rollout switch, in each state a spec runs in:
+ *  off, the released app, and on. */
+export const SWITCH_STATES = [
+	{ on: false, label: '' },
+	{ on: true, label: ', video sources on' }
+] as const;
+
+/**
+ * The launch options that set the video sources' rollout switch: a
+ * flags file in `dir` signed by the test-run key to turn it on, none
+ * to leave it off, as on a real launch.
+ */
+export function sourcesSwitch(dir: string, on: boolean): { flagsFile?: string } {
+	return on ? { flagsFile: writeFlagsFile(dir, { video_sources: true }, 'test-run key') } : {};
+}
+
+/** Holds that the window was opened with the switch `on`. */
+export async function expectSwitch(page: Page, on: boolean): Promise<void> {
+	await page.waitForFunction(() => Boolean(window.aniGui?.flags));
+	expect(await page.evaluate(() => window.aniGui?.flags)).toMatchObject({ video_sources: on });
 }

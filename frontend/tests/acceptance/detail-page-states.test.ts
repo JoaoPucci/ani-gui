@@ -594,7 +594,15 @@ describe('a show page with the video sources on', () => {
 				})
 			)
 		);
-	const actionsText = () => target.querySelector('.actions')?.textContent ?? '';
+	/** The words the button row shows: the placeholder's (laid out,
+	 *  never drawn, hidden from assistive technology) are not read. */
+	const actionsText = () => {
+		const row = target.querySelector('.actions');
+		if (!row) return '';
+		const shown = row.cloneNode(true) as Element;
+		for (const hidden of shown.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+		return shown.textContent ?? '';
+	};
 	const actionButton = (label: string) =>
 		Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
 			b.textContent?.includes(label)
