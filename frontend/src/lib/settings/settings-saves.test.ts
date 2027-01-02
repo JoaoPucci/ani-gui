@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Config } from '$lib/api';
 import type { ErrorAction } from './error-block';
-import { createPendingWrites } from './pending-writes';
+import { createPendingWrites, type HeldWrites } from './pending-writes';
 import { createSettingsSaves } from './settings-saves';
 import { changeInTurn, createWriteChain, type WriteHooks } from './write-chain';
 
@@ -33,10 +33,26 @@ function page(
 	let cfg: Config | null = start;
 	const puts: { body: Config; release: (ok?: boolean) => void }[] = [];
 	const chain = createWriteChain();
+	// What the window is told of whether writes wait, in order.
+	const told: boolean[] = [];
 	const pending = createPendingWrites(
 		() => chain,
-		() => {}
+		(now) => told.push(now)
 	);
+	// Which holds the page's saves let go, by the order they were made.
+	const released: number[] = [];
+	let holds = 0;
+	const watched = {
+		...pending,
+		hold: (writes: HeldWrites) => {
+			const id = holds++;
+			const release = pending.hold(writes);
+			return () => {
+				released.push(id);
+				release();
+			};
+		}
+	};
 	const landed: { sent: Config; actions?: ErrorAction[] }[] = [];
 	const failures: ErrorAction[] = [];
 	const reloads: string[] = [];
@@ -79,7 +95,7 @@ function page(
 		},
 		save,
 		chain: () => chain,
-		pending,
+		pending: watched,
 		askKind: () => new Promise<string>((resolve) => (kindAnswer = resolve)),
 		commandWritten,
 		locale: {
@@ -98,6 +114,8 @@ function page(
 		failures,
 		reloads,
 		pending,
+		told,
+		released,
 		cfg: () => cfg!,
 		/** The page's settings, as if not read (`null`) or read anew. */
 		hold: (next: Config | null) => (cfg = next),
@@ -248,6 +266,55 @@ describe("the Settings page's saves", () => {
 		p.answerKind('vlc');
 		await until(() => held.length === 1);
 		expect(held).toEqual(['vlc']);
+	});
+
+	it('of a type change tell the window writes wait until it is saved, and a flush waits for it', async () => {
+		const p = page();
+		p.saves.setKind('vlc');
+		await tick();
+		expect(p.told).toEqual([true]);
+		let flushed = false;
+		void p.pending.flush().then(() => (flushed = true));
+		await tick();
+		await tick();
+		expect(flushed).toBe(false);
+		p.answerKind('vlc');
+		await until(() => p.puts.length === 1);
+		expect(flushed).toBe(false);
+		p.puts[0].release();
+		await until(() => flushed);
+		expect(p.told).toEqual([true, false]);
+	});
+
+	it('of a type change still asked about as the page closes are waited for by a flush', async () => {
+		const p = page();
+		p.saves.setKind('vlc');
+		await tick();
+		p.saves.close();
+		let flushed = false;
+		void p.pending.flush().then(() => (flushed = true));
+		await tick();
+		await tick();
+		expect(flushed).toBe(false);
+		p.answerKind('vlc');
+		await until(() => p.puts.length === 1);
+		p.puts[0].release();
+		await until(() => flushed);
+		expect(p.stored()).toMatchObject({ external_player_kind: 'vlc', external_player: 'vlc' });
+	});
+
+	it('left behind by a closed page let go of every hold once the type change is saved', async () => {
+		const p = page();
+		p.saves.setKind('vlc');
+		await tick();
+		p.saves.close();
+		p.answerKind('vlc');
+		await until(() => p.puts.length === 1);
+		p.puts[0].release();
+		await p.pending.flush();
+		// The typed value's hold, then the type change's.
+		await until(() => p.released.length === 2);
+		expect([...p.released].sort()).toEqual([0, 1]);
 	});
 
 	it('of a type change save it though telling the page of its command throws, and log that once', async () => {
@@ -424,6 +491,7 @@ describe('a save the page cannot follow', () => {
 			await tick();
 			await tick();
 			expect(logged).toHaveBeenCalledTimes(1);
+			expect(logged.mock.calls[0][0]).toBe('settings: the player type could not be changed');
 		} finally {
 			logged.mockRestore();
 		}
