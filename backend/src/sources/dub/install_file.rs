@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use super::{path_in, Record};
-use replace::replaced;
 
 /// The record in `state_dir`, for Diagnostics: an install's that
 /// counted nothing when there is none, or none can be read.
@@ -77,11 +76,12 @@ pub(super) fn loaded(path: &Path) -> std::io::Result<Record> {
     // replacement is on disk ([`save`]), so a write that fails leaves no
     // moment with no record, every source trusted again. Written from
     // the bytes read, not with `fs::copy`, so the copy does not take the
-    // record's mode, and put in place as the record is ([`replaced`]).
+    // record's mode, and put in place as the record is
+    // ([`crate::whole_file::replace`]).
     // A read-only `.bad` left before refuses it on Windows: the
     // set-aside is refused and logged, and the record stays as it was.
-    if let Err(e) =
-        crate::kept_file_link::written_at(path).and_then(|at| replaced(&aside(&at), &bytes))
+    if let Err(e) = crate::kept_file_link::written_at(path)
+        .and_then(|at| crate::whole_file::replace(&aside(&at), ".tmp", &bytes))
     {
         tracing::warn!(
             error = %e,
@@ -122,14 +122,11 @@ fn checking_every_trusted_source() -> Record {
 /// Write `record` to `path`, or to the file a link there ends at, as
 /// every file the app keeps is written ([`crate::kept_file::replace`]):
 /// a record kept elsewhere, in a synced folder say, stays the one kept,
-/// and the link stays ([`replaced`]).
+/// and the link stays.
 pub(super) fn save(path: &Path, record: &Record) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let bytes = serde_json::to_vec_pretty(record).map_err(std::io::Error::other)?;
-    replaced(&crate::kept_file_link::written_at(path)?, &bytes)
+    crate::kept_file::replace(path, ".tmp", &bytes)
 }
-
-#[path = "install_replace.rs"]
-mod replace;

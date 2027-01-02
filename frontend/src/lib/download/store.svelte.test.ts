@@ -93,6 +93,28 @@ describe('downloadStore', () => {
 		expect(row.startedAt).toBe(stamp);
 	});
 
+	it('a download fetched in parts and joined stays one running row throughout', () => {
+		// The video part's speed, the audio part's, the zero the tool
+		// reports as it ends, and the join, which reports nothing: one
+		// download, never back to pending, its start time kept.
+		const id = downloadStore.add(baseArgs);
+		downloadStore.markActive(id, new AbortController());
+		const started = downloadStore.items[0].startedAt;
+		for (const speed of [2_457_600, 2_662_400, 184_320, 163_840, 0]) {
+			downloadStore.setProgress(id, `status.download.rate ${speed}`);
+			expect(downloadStore.items).toHaveLength(1);
+			expect(downloadStore.items[0]).toMatchObject({
+				id,
+				status: 'active',
+				speed,
+				startedAt: started
+			});
+		}
+		downloadStore.markDone(id, '/tmp/dl');
+		expect(downloadStore.items).toHaveLength(1);
+		expect(downloadStore.items[0].status).toBe('done');
+	});
+
 	it('setProgress stores the latest line and parses currentEp from "Playing episode N..."', () => {
 		const id = downloadStore.add({ ...baseArgs, episode: '5-7' });
 		downloadStore.setProgress(id, 'Playing episode 6 ...');
