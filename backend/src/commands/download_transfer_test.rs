@@ -298,12 +298,12 @@ async fn a_sidecar_takes_its_name_only_once_the_transfer_has_succeeded() {
     );
 }
 
-/// A tool can exit cleanly having written nothing — the transfer
-/// has always ended as a success then, with no file published — and
-/// a sidecar installed beside no media is one the next attempt keeps
-/// as the user's own and cannot refresh. The staged tracks are
-/// installed only once the episode is at its name; with nothing
-/// there, they drop with their scratches and the names stay free.
+/// A tool can exit cleanly having written nothing. That fails the
+/// transfer, and a sidecar installed beside no media is one the next
+/// attempt keeps as the user's own and cannot refresh: the staged
+/// tracks are installed only once the episode is at its name, and
+/// with nothing there they drop with their scratches and the names
+/// stay free.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_tool_that_writes_nothing_installs_no_sidecar() {
@@ -320,7 +320,7 @@ async fn a_tool_that_writes_nothing_installs_no_sidecar() {
     // Exits before the stub's output line runs: a clean exit with
     // nothing at the output path.
     let path_env = stage_tool(bin.path(), "sleep 1\nexit 0");
-    let written = transfer_with_sidecars(
+    let failed = transfer_with_sidecars(
         &reqwest::Client::new(),
         &crate::proxy::host_budget::HostBudget::fresh(),
         &source(&server),
@@ -334,13 +334,20 @@ async fn a_tool_that_writes_nothing_installs_no_sidecar() {
         "",
         None,
     )
-    .await
-    .expect("a tool that writes nothing is not a failed transfer");
+    .await;
+    assert!(
+        matches!(
+            failed,
+            Err(crate::error::AniError::Scraper {
+                failure: crate::error::DownloadToolFailure::Exited
+            })
+        ),
+        "a tool that writes nothing fails the transfer: {failed:?}"
+    );
     assert!(
         !dest.path().join("Show Episode 1.mp4").exists(),
         "nothing was published"
     );
-    assert!(written.is_empty(), "no sidecar is reported beside no media");
     assert_eq!(
         vtt_entries(dest.path()),
         Vec::<String>::new(),

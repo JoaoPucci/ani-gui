@@ -196,8 +196,11 @@ afterEach(() => {
 const card = (n: number) =>
 	target.querySelector<HTMLButtonElement>(`li[data-ep-num="${n}"] button`);
 const text = (n: number) => card(n)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+/** A held card says so in one word, its tooltip the whole sentence. */
 const held = (n: number) =>
-	text(n).includes(m.detail_ep_held()) && text(n).includes(m.detail_ep_held_again());
+	text(n).includes(m.play_episode_held_short()) &&
+	!text(n).includes(m.detail_ep_held_again()) &&
+	card(n)?.title === m.detail_ep_held_tooltip();
 const joinedOnFirstPage = () => card(5)?.getAttribute('data-joined') === '5–6';
 const pagerNext = () =>
 	target.querySelector<HTMLButtonElement>(

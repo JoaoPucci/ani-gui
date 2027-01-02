@@ -1,15 +1,17 @@
 /**
  * Focus rings on the app's pages: Home, a show's page, Settings and a
- * search's results walked at every window size, the episode field on a
- * show's page, the About and Account pages, and the four pages again in
- * a forced-colours theme. What each walk reads and requires is
- * described in focus-rings.ts, which holds the walks; the other walks
- * run from franchise-, home- and player-focus-rings.spec.ts.
+ * search's results walked at every window size, with the video sources
+ * switched off and on (Settings then lists the sources), the episode
+ * field on a show's page, the About and Account pages, and the four
+ * pages again in a forced-colours theme. What each walk reads and
+ * requires is described in focus-rings.ts, which holds the walks; the
+ * other walks run from franchise-, home- and player-focus-rings.spec.ts.
  */
 import { existsSync } from 'node:fs';
 import { expect, test } from './policy-guard';
 import { topRated } from './fixtures/kitsu';
 import { packagedBinary, stopApp } from './launch';
+import { SWITCH_STATES } from './flags-file';
 import {
 	type Stop,
 	assertFieldEdge,
@@ -33,16 +35,20 @@ test.beforeAll(() => {
 	}
 });
 
-test('every focus ring is drawn once and whole', async () => {
+for (const { on, label } of SWITCH_STATES) {
+	test(`every focus ring is drawn once and whole${label}`, () => everyRing(on));
+}
+
+async function everyRing(on: boolean) {
 	test.setTimeout(240_000);
 	const testInfo = test.info();
-	const { app, page } = await launch();
+	const { app, page } = await launch(on);
 	try {
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(page.locator('.winctl-btn')).toHaveCount(3, {
 			timeout: 15_000
 		});
-		const pages = pagesOf(page);
+		const pages = pagesOf(page, on);
 		for (const maximized of [false, true]) {
 			await app.evaluate(({ BrowserWindow }, max) => {
 				const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible());
@@ -118,7 +124,7 @@ test('every focus ring is drawn once and whole', async () => {
 	} finally {
 		await stopApp(app);
 	}
-});
+}
 
 test("the episode field on a show's page marks focus with the app's ring alone", async () => {
 	test.setTimeout(120_000);

@@ -37,6 +37,7 @@ import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
 import { ruleMessages } from './rule-messages';
+import { untyped } from './untyped';
 
 const FRONTEND = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -44,10 +45,7 @@ const FRONTEND = fileURLToPath(new URL('../..', import.meta.url));
 // TypeScript program: no project service, as in typed-answers.test.ts.
 const eslint = new ESLint({
 	cwd: FRONTEND,
-	overrideConfig: {
-		files: ['**/*.svelte'],
-		languageOptions: { parserOptions: { projectService: false } }
-	}
+	overrideConfig: untyped
 });
 
 const FILE = 'src/routes/__image-events-fixture.svelte';

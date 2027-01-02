@@ -28,7 +28,7 @@
 //! published from there, so the episode's name holds nothing until the
 //! join has succeeded.
 
-use super::{finish, run_tool, scratch::Scratch, tool_lost, ToolEnd, Transferred};
+use super::{finish, is_tool_exited, run_tool, scratch::Scratch, tool_lost, ToolEnd, Transferred};
 use crate::error::{AniError, Result};
 use crate::scraper::audio_track::AudioHint;
 use std::ffi::OsString;
@@ -162,27 +162,46 @@ pub(super) fn join_args(scratch: &Path, audio: Option<&AudioHint>) -> Vec<OsStri
     args
 }
 
-/// How a split download goes on once yt-dlp has exited: ended, with
-/// what the download ends in, or on to the ffmpeg fallback.
+/// How a download goes on once yt-dlp is done with the scratch — it
+/// exited cleanly, or an earlier run was taken down with both parts
+/// whole: ended, with what the download ends in, or on to the ffmpeg
+/// fallback.
 #[derive(Debug)]
 pub(super) enum Next {
     /// The download ends here.
     Done(Result<Transferred>),
+    /// The run left no episode: it failed, as one that exited non-zero
+    /// did, and the fallback downloads the stream whole after it as it
+    /// does after that one.
+    RunFailed(AniError),
     /// The join failed, or the audio may be in the variants yt-dlp
     /// fetched alone: the fallback downloads the stream whole, as it
-    /// does after a yt-dlp run that failed.
+    /// does after a yt-dlp run that failed, though the run did not.
     Fallback(AniError),
 }
 
-/// What a yt-dlp run that exited cleanly leads to. Without a `plan`,
+/// What publishing the scratch leads to. A tool that left nothing
+/// there, or an empty file, failed, and `failed` says how the download
+/// goes on from that: [`Next::RunFailed`] when yt-dlp wrote the
+/// scratch, [`Next::Fallback`] when the join did.
+fn published(outcome: Result<Transferred>, failed: fn(AniError) -> Next) -> Next {
+    match outcome {
+        Err(e) if is_tool_exited(&e) => failed(e),
+        done => Next::Done(done),
+    }
+}
+
+/// What a yt-dlp run that exited cleanly leads to, or one taken down
+/// once both parts were whole ([`fetched`]). Without a `plan`,
 /// the scratch is published ([`finish`]). Under one, the parts decide:
-/// none written is a run that wrote nothing, which publishes nothing;
+/// none written is a run that wrote nothing, which failed;
 /// one without the other is the chosen audio not there — or its video
 /// — and the download ends unavailable, never on another language,
 /// when the hint covers every rendition, and goes on to the fallback
 /// when it does not, since the language may ride in the variants; and
 /// both are joined into the scratch under `deadline`, the parts
-/// removed, and the scratch published.
+/// removed, and the scratch published — a join that wrote nothing
+/// there failed, as one that exited non-zero did.
 pub(super) async fn exited<F>(
     plan: Option<&Plan>,
     scratch: &Scratch,
@@ -194,14 +213,16 @@ where
     F: FnMut(&str) + Send,
 {
     let Some(plan) = plan else {
-        return Next::Done(finish(scratch, target, on_line).await);
+        return published(finish(scratch, target, on_line).await, Next::RunFailed);
     };
     match (
         is_whole(&scratch.path, VIDEO),
         is_whole(&scratch.path, AUDIO),
     ) {
         (true, true) => {}
-        (false, false) => return Next::Done(finish(scratch, target, on_line).await),
+        (false, false) => {
+            return published(finish(scratch, target, on_line).await, Next::RunFailed);
+        }
         _ => {
             // With every rendition a playlist of its own, yt-dlp saw
             // them all, and the language is not in the master. Without,
@@ -238,7 +259,7 @@ where
     for n in [VIDEO, AUDIO] {
         let _ = std::fs::remove_file(part(&scratch.path, n));
     }
-    Next::Done(finish(scratch, target, on_line).await)
+    published(finish(scratch, target, on_line).await, Next::Fallback)
 }
 
 #[cfg(test)]

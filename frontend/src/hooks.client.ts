@@ -24,7 +24,10 @@ function bootLocale(): void {
 		readConfigLocale: () => aniGui?.getConfigLocale?.(),
 		locales,
 		getLocale,
-		setLocale: (locale) => setLocale(locale as (typeof locales)[number], { reload: false })
+		// Paraglide's setLocale returns a promise only through a custom
+		// strategy, and the project declares none: the call is
+		// synchronous.
+		setLocale: (locale) => void setLocale(locale as (typeof locales)[number], { reload: false })
 	});
 	// After the pin, so the document names the locale the session ended
 	// up in: config.toml's, or the one Paraglide resolved without it.

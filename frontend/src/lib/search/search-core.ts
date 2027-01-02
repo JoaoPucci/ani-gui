@@ -46,8 +46,9 @@ export interface SearchRunnerDeps {
 	onReached?: (found: boolean) => void;
 	/** A saved search was brought back as it was, its results shown
 	 *  without the `filter`: the results, and the run's signal, which
-	 *  aborts once the search is replaced or the runner stops. */
-	onRestored?: (hits: KitsuAnimeRef[], signal: AbortSignal) => void;
+	 *  aborts once the search is replaced or the runner stops. Not
+	 *  waited for: one that reads settles its own failures. */
+	onRestored?: (hits: KitsuAnimeRef[], signal: AbortSignal) => Promise<void> | void;
 	/** The clock; `Date.now` unless a test gives one. */
 	now?: () => number;
 }

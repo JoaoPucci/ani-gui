@@ -132,6 +132,7 @@ const { startOAuthServer } = require("./oauth-server");
 const { guardedWindowMaker } = require("./lib/guarded-window.cjs");
 const { mainProcessIpc } = require("./lib/ipc-guard.cjs");
 const { isRevealableDirectory } = require("./lib/reveal-folder.cjs");
+const { pickerHandlers } = require("./lib/pickers.cjs");
 const {
   devOriginFrom,
   policedResponse,
@@ -967,31 +968,10 @@ ipc.onSync("ani-gui:window:is-maximized", (event) => {
 
 // IPC handlers for the renderer's preload bridge. Exposed as
 // window.aniGui.pickDirectory() / .pickFile() / .revealInFolder(path).
-ipc.handle("ani-gui:pick-directory", async (_event, options) => {
-  const result = await dialog.showOpenDialog({
-    properties: ["openDirectory", "createDirectory"],
-    title: options?.title || "Choose download folder",
-    defaultPath: options?.defaultPath || undefined,
-  });
-  if (result.canceled || !result.filePaths?.[0]) return null;
-  return result.filePaths[0];
-});
-
-// Native file picker — used by the settings page to let the user
-// point at an external-player executable the backend's lookup can't
-// find (a portable folder, an unusual install). Mirrors
-// pick-directory: returns the absolute path or null on cancel.
-ipc.handle("ani-gui:pick-file", async (_event, options) => {
-  const filters = Array.isArray(options?.filters) ? options.filters : undefined;
-  const result = await dialog.showOpenDialog({
-    properties: ["openFile"],
-    title: options?.title || "Choose file",
-    defaultPath: options?.defaultPath || undefined,
-    filters,
-  });
-  if (result.canceled || !result.filePaths?.[0]) return null;
-  return result.filePaths[0];
-});
+// The pickers open over the window that asked (lib/pickers.cjs).
+const pickers = pickerHandlers({ dialog, BrowserWindow });
+ipc.handle("ani-gui:pick-directory", pickers.pickDirectory);
+ipc.handle("ani-gui:pick-file", pickers.pickFile);
 
 ipc.handle("ani-gui:reveal-in-folder", async (_event, dirPath) => {
   // An existing absolute directory and nothing else: openPath opens a

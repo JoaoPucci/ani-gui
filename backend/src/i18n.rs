@@ -50,9 +50,9 @@ pub mod keys {
     /// frontend change too.
     pub const DOWNLOAD_FFMPEG_MISSING: &str = "error.download.ffmpeg_missing";
 
-    /// A download tool ran and exited non-zero for a reason that is
-    /// neither a missing tool nor a deadline: `AniError::Scraper` with
-    /// `DownloadToolFailure::Exited`.
+    /// A download tool ran and exited non-zero, or exited cleanly having
+    /// written nothing, for a reason that is neither a missing tool nor
+    /// a deadline: `AniError::Scraper` with `DownloadToolFailure::Exited`.
     pub const DOWNLOAD_TOOL_FAILED: &str = "error.download.tool_failed";
     /// A download tool was found but could not be started: gone since
     /// it was found, not executable, or refused by the OS.

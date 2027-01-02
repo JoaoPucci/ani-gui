@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import noHardcodedStrings from '../../tools/eslint-rules/no-hardcoded-strings.js';
 
 import { ruleMessages } from './rule-messages';
+import { untyped } from './untyped';
 
 // Runs the local rule through ESLint's own Linter with the same Svelte
 // parser setup eslint.config.js uses, so a case here behaves the way
@@ -40,7 +41,8 @@ function component(script: string, markup = ''): string {
 // applies. Built here rather than inside their describe, so it can be
 // primed below.
 const frontendDir = fileURLToPath(new URL('../..', import.meta.url));
-const eslint = new ESLint({ cwd: frontendDir });
+// A fixture is linted with no TypeScript program behind it (./untyped).
+const eslint = new ESLint({ cwd: frontendDir, overrideConfig: untyped });
 
 // Both linters load most of what they run on first use: the Svelte
 // parser and TypeScript behind it, and for ESLint the project's config
