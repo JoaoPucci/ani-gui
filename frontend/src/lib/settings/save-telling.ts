@@ -1,6 +1,7 @@
 /**
- * How Settings' saves ($lib/settings/settings-saves) tell the page what
- * became of a write. The page starts a typed value's write, a switch's
+ * How Settings' saves ($lib/settings/settings-saves, and the player
+ * type changes' in $lib/settings/kind-saves) tell the page what became
+ * of a write. The page starts a typed value's write, a switch's
  * save and a type change without holding their promise, and may be
  * gone by the time a write is told: a telling that throws is logged
  * here, and so is a type change the page started that rejects.
