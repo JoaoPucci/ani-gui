@@ -547,7 +547,8 @@ fn at_target(path: &std::path::Path) -> AtTarget {
         // Only a missing path is a free one. Every other error was
         // read as free too, which turned an unreadable folder into a
         // finished download: the transfer check reads "not an episode"
-        // as the tool having written nothing, and that ends happily.
+        // as the tool having written nothing, which then ended happily
+        // and now fails as the tool's error, the wrong report either way.
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return AtTarget::Nothing,
         Err(_) => return AtTarget::Unreadable,
     };
@@ -1244,19 +1245,13 @@ pub(crate) fn ffmpeg_referer_args(referer: Option<&str>) -> Vec<String> {
 }
 
 /// What a transfer that did not fail left at the episode's name.
-/// A tool can exit cleanly having written nothing, and that has
-/// always ended as a success with no file published; the caller
-/// that puts sidecars beside the episode needs to know which
-/// success it was, since a sidecar beside no media is one the next
-/// attempt keeps as the user's own.
+/// A tool that exits cleanly having written nothing fails the
+/// transfer, so there is one answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Transferred {
     /// The episode is at its name: this transfer put it there, or
     /// found it there — before spawning a tool, or when publishing.
     Episode,
-    /// The tool exited cleanly having written nothing, and nothing
-    /// is at the name.
-    Nothing,
 }
 
 /// The unpaced entry point the tests drive: [`spawn_download_tool_paced`]
@@ -1517,7 +1512,11 @@ where
             if split::fetched(plan.as_ref(), &scratch.path) {
                 match split::exited(plan.as_ref(), &scratch, &target, deadline, on_line).await {
                     split::Next::Done(done) => return done,
-                    split::Next::Fallback(e) => break (e, false, false),
+                    // No run fetched in this turn, through the relay or
+                    // otherwise: what fails here is the join's.
+                    split::Next::RunFailed(e) | split::Next::Fallback(e) => {
+                        break (e, false, false)
+                    }
                 }
             }
             // Paced runs take the app's one lane in turn, so two
@@ -1622,7 +1621,12 @@ where
                 Ok(ToolRun::Exited) => {
                     match split::exited(plan.as_ref(), &scratch, &target, deadline, on_line).await {
                         split::Next::Done(done) => return done,
-                        // A join that failed is not the relay's doing.
+                        // A clean exit that left no episode is a failed
+                        // run, and falls back to ffmpeg as one that
+                        // exited non-zero does.
+                        split::Next::RunFailed(e) => break (e, false, relayed.is_some()),
+                        // A join that failed, or a part the master may
+                        // carry in its variants, is not the relay's doing.
                         split::Next::Fallback(e) => break (e, false, false),
                     }
                 }
@@ -1909,10 +1913,11 @@ where
     F: FnMut(&str) + Send,
 {
     // A tool that exits cleanly having written nothing leaves nothing
-    // to install. That has always ended as a success here, and
-    // changing it is a separate argument from where the file gets
-    // written; the answer says so, for whoever would put something
-    // beside the episode.
+    // to install, and no episode where the user asked for one: the
+    // run failed, as one whose tool stopped with an error did.
+    // It is never yt-dlp skipping a file it already has: a skip leaves
+    // that file at the scratch, which publishes, and an episode already
+    // at its name ends the download before a tool is spawned.
     //
     // An empty file is the same event with one more syscall in it, and
     // publishing one would put a name in the user's folder that reads
@@ -1926,9 +1931,15 @@ where
         AtTarget::Episode => {}
         // Not being able to look at the scratch path is not the same
         // as the tool having written nothing there. Reported as the
-        // latter, it ends the download happily with no file published.
+        // latter, it would fail as the tool's error, the wrong report.
         AtTarget::Unreadable => return Err(AniError::Io),
-        _ => return Ok(Transferred::Nothing),
+        _ => {
+            tracing::warn!(
+                target = %target.display(),
+                "download: the tool exited cleanly having written nothing"
+            );
+            return Err(tool_exited());
+        }
     }
     // Publication decides the file's fate from here: installed under
     // the episode's name, or removed because someone else got there.
@@ -2133,6 +2144,24 @@ fn tool_lost() -> AniError {
     AniError::Scraper {
         failure: DownloadToolFailure::Lost,
     }
+}
+
+/// The error for a tool that stopped before the file was finished: it
+/// exited non-zero, or cleanly having written nothing.
+fn tool_exited() -> AniError {
+    AniError::Scraper {
+        failure: DownloadToolFailure::Exited,
+    }
+}
+
+/// Whether `e` is [`tool_exited`]'s.
+fn is_tool_exited(e: &AniError) -> bool {
+    matches!(
+        e,
+        AniError::Scraper {
+            failure: DownloadToolFailure::Exited
+        }
+    )
 }
 
 /// Run one download tool to completion, streaming its stderr lines and
