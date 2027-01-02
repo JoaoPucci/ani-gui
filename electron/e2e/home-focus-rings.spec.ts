@@ -222,6 +222,13 @@ test('the rings on Continue Watching, its link dialog, a toast, the update badge
 		// A range whose first episode is none: the field is marked wrong.
 		const modes = dlDialog.locator('.dl-mode-btn');
 		await modes.nth(1).click();
+		// Range asks for the range it opens on and writes it into the
+		// fields when the answer lands, its row busy until then. Waiting
+		// for that first, the fill types over a settled range and the
+		// case checks what it is for. A range landing between focus and
+		// the first keystroke (mid-fill) is download-range-focus.spec.ts's
+		// case.
+		await expect(dlDialog.locator('.dl-row-eps:not([aria-busy])')).toBeVisible();
 		await dlDialog.locator('.dl-input-num').first().fill('0');
 		await expect(dlDialog.locator('.dl-input-error').first()).toBeVisible();
 		await page.keyboard.press('Tab');

@@ -10,7 +10,7 @@
   is editable inline before confirming.
 -->
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { flushSync, onDestroy, tick, untrack } from 'svelte';
 	import { followPending } from '$lib/download/pending-range';
 	import { startDownload } from '$lib/download/start';
 	import { startPress, type StartNotice } from '$lib/download/start-press';
@@ -19,8 +19,9 @@
 	import { knownRange, RANGE_FALLBACK_CAP } from '$lib/download/default-range';
 	import { allOffReason, namesNothingYet } from '$lib/download/count-wait';
 	import { episodeChoice, opensOn, type EpisodeMode } from '$lib/download/episode-choice';
-	import { folderFill } from '$lib/download/folder-fill';
+	import { folderFollower } from '$lib/download/folder-fill';
 	import { rangeSeed, seedLook } from '$lib/download/range-seed';
+	import { selectSettled, writeRange } from '$lib/download/written-field';
 	import {
 		inputsInvalid,
 		rangeError as rangeErrorFor,
@@ -172,10 +173,20 @@
 		// No answer is written while the episodes offered are being checked:
 		// Range asks once they are in, if there are any.
 		inRange: () => mode === 'range' && !rangeHeld,
-		apply: (range) => {
-			startEp = range.start;
-			endEp = range.end;
-		},
+		// Written into fields the viewer may already be in
+		// ($lib/download/written-field).
+		apply: (range) =>
+			writeRange(
+				() => {
+					startEp = range.start;
+					endEp = range.end;
+				},
+				{
+					flush: flushSync,
+					fields: [fromField, toField],
+					focused: () => document.activeElement
+				}
+			),
 		// The whole listed range, for an ask that could not be answered.
 		opening: knownRange,
 		// What each state draws ($lib/download/range-seed `seedLook`).
@@ -207,6 +218,8 @@
 	}
 
 	let dir = $state('');
+	// The folder field, while drawn.
+	let dirField = $state<HTMLInputElement | null>(null);
 	// Start download was pressed, and waits (`waitToStart`).
 	let starting = $state(false);
 	// Why the last press started nothing, if it said so
@@ -222,6 +235,9 @@
 	// Read as numbers, null is 0, as it always was here.
 	let startEp = $state<number | null>(1);
 	let endEp = $state<number | null>(1);
+	// Range's From and To fields, while drawn.
+	let fromField = $state<HTMLInputElement | null>(null);
+	let toField = $state<HTMLInputElement | null>(null);
 	// Whether Range's opening range is out, and whether the last one could
 	// not be asked and the whole listed range was written instead.
 	let rangeAsking = $state(false);
@@ -246,10 +262,21 @@
 	// the pages read the default once and may hand it after the dialog
 	// opened, and that moves neither the choice of episodes nor Range's
 	// question.
-	const fillFolder = folderFill();
+	// A folder handed late lands where the viewer may already be
+	// ($lib/download/written-field).
+	const fillFolder = folderFollower();
 	$effect(() => {
 		const [isOpen, handed] = [open, args?.download_dir || defaultDir];
-		dir = untrack(() => fillFolder(isOpen, handed, dir));
+		untrack(() => {
+			const fill = fillFolder(isOpen, handed, dir);
+			dir = fill.folder;
+			if (fill.late) {
+				void selectSettled(tick, {
+					fields: [dirField],
+					focused: () => document.activeElement
+				});
+			}
+		});
 	});
 	// What it opens on, made again when a count comes or goes.
 	const openingMode = $derived(opensOn({ showThisEpisode, maxEpisode, single }));
@@ -590,6 +617,7 @@
 								min="1"
 								max={rangeMax}
 								bind:value={startEp}
+								bind:this={fromField}
 								disabled={rangeHeld && !rangeTyped}
 								oninput={onRangeTyped}
 								aria-label={m.download_range_from_aria_label()}
@@ -603,6 +631,7 @@
 								min={Math.floor(Number(startEp))}
 								max={rangeMax}
 								bind:value={endEp}
+								bind:this={toField}
 								disabled={rangeHeld && !rangeTyped}
 								oninput={onRangeTyped}
 								aria-label={m.download_range_to_aria_label()}
@@ -679,6 +708,7 @@
 						class="dl-input"
 						type="text"
 						bind:value={dir}
+						bind:this={dirField}
 						spellcheck="false"
 						autocomplete="off"
 					/>
