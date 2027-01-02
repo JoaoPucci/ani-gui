@@ -82,6 +82,9 @@ fn build_state(tmp: &std::path::Path, hianime_base: &str) -> AppState {
         account_write_locks: ani_gui::commands::account::AccountWriteLocks::new(),
         availability_refreshes: ani_gui::commands::availability_refresh::AvailabilityRefreshes::new(
         ),
+        ids_reads: ani_gui::commands::IdsReads::new(),
+        detail_reads: ani_gui::commands::DetailReads::new(),
+        fill_lookups: ani_gui::commands::FillLookups::new(),
         flags: ani_gui::flags::FlagStore::fixed(ani_gui::flags::DECLARED),
     }
 }

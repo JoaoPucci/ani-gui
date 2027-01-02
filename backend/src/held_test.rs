@@ -163,6 +163,44 @@ impl wiremock::Respond for Held {
     }
 }
 
+/// A wiremock answer given a minute late the first time it is asked,
+/// and at once after that.
+///
+/// A [`Held`] answer blocks the mock server's thread, so while it is
+/// held no other request to that server is answered. A test that needs
+/// a second request answered while the first is still out holds the
+/// first this way instead: the server sleeps out a delay without
+/// holding up its other requests. The minute is a bound, not a guess about how fast the
+/// machine is: the test waits for the second answer well inside it,
+/// and never waits for the late one.
+pub(crate) struct FirstLate<R> {
+    answered: std::sync::atomic::AtomicBool,
+    then: R,
+}
+
+impl<R> FirstLate<R> {
+    pub(crate) fn new(then: R) -> Self {
+        Self {
+            answered: std::sync::atomic::AtomicBool::new(false),
+            then,
+        }
+    }
+}
+
+impl<R: wiremock::Respond> wiremock::Respond for FirstLate<R> {
+    fn respond(&self, request: &wiremock::Request) -> wiremock::ResponseTemplate {
+        let answer = self.then.respond(request);
+        if self
+            .answered
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            answer
+        } else {
+            answer.set_delay(std::time::Duration::from_secs(60))
+        }
+    }
+}
+
 /// Returns once `reached` holds: a state the subject reaches that the
 /// test can read but not await, polled.
 ///

@@ -300,6 +300,7 @@ proptest! {
             unread_past,
             heard: None,
             read_from: Default::default(),
+            separate_audio: false,
         };
         let filed = super::answer::listed_row(&native, &slot.to_string());
         prop_assert_eq!(filed.unverified, unread_past.is_some_and(|count| slot > count));

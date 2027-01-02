@@ -16,9 +16,10 @@
  * longer holds. Everything else is the packaged app's own.
  *
  * Processes: each app is stopped through stopApp, or by the helper's
- * own abandon of a stalled launch, which stops it the same way (its
- * own process group, while provably the app's). The profiles are
- * scratch directories the helper removes once their app has exited.
+ * own abandon of a stalled launch, which kills it outright through its
+ * own process group, while provably the app's, rather than ask it to
+ * quit (killedOutright says why). The profiles are scratch directories
+ * the helper removes once their app has exited.
  */
 import { expect, test, appOutputs } from './policy-guard';
 import { execFileSync } from 'node:child_process';
@@ -73,6 +74,21 @@ function stallingTree(name: string, when: 'first' | 'every'): string {
 	return launcher;
 }
 
+/** Asserts that the record of an abandoned launch (`record`, all its
+ *  app wrote until it ended) shows the app killed outright, its quit
+ *  never run. An app that quits closes its windows first, which lets
+ *  Playwright's launch, still pending on it, go on to evaluate in the
+ *  main process while that process is on its way out. Playwright does
+ *  that from an event listener of its own, whose failure no caller can
+ *  catch, and the worker takes it for an unhandled error: it fails the
+ *  test and stops, tearing the test down under the relaunch still to
+ *  come, this spec's copies of the packaged tree included (CI run
+ *  52770688188: the relaunch's spawn found its launcher gone). */
+function killedOutright(record: string): void {
+	expect(record.split('\n')[0], 'the abandoned app was killed outright').toMatch(/: ended by SIGKILL$/);
+	expect(record, 'the abandoned app ran no quit').not.toContain('[main] splash closed before the boot was done');
+}
+
 /** A scratch profile holding a config file of the spec's own. */
 function scratchProfile() {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ani-gui-e2e-boot-stall-'));
@@ -116,7 +132,7 @@ test('a launch whose boot stalls is abandoned and made once more, on the profile
 		const attached = test.info().attachments.find((a) => a.name === 'stalled launch: app output');
 		const stalled = attached?.body?.toString() ?? '';
 		expect(stalled, 'the stall attached').toContain('[main] splash stuck');
-		expect(stalled.split('\n')[0], 'the abandoned app had ended').toMatch(/: (exited with code|ended by) /);
+		killedOutright(stalled);
 		expect(test.info().timeout).toBeGreaterThan(timeoutBefore);
 
 		// The profile is the spec's again: its own file kept, the stalled
@@ -139,6 +155,7 @@ test('a launch whose boot stalls again fails, saying so', async () => {
 	expect(err?.message).toMatch(/boot stalled again on its one relaunch/);
 	expect(isBootStall(err?.output ?? ''), err?.output).toBe(true);
 	expect(appOutputs()).toHaveLength(2);
+	killedOutright(err?.record ?? '');
 });
 
 test('a stalled launch that names no profile is not made again', async () => {
@@ -153,7 +170,52 @@ test('a stalled launch that names no profile is not made again', async () => {
 		expect(err?.message).toMatch(/named no profile to start afresh/);
 		expect(isBootStall(err?.cause?.output ?? ''), err?.cause?.output).toBe(true);
 		expect(appOutputs()).toHaveLength(1);
+		killedOutright(err?.cause?.record ?? '');
 	} finally {
 		removeAfterExit(tmp);
 	}
+});
+
+/** Where the next test finds how the torn-down test's launch ended: the
+ *  worker that ran it stops after it, and the next test runs in another.
+ *  Under the run's output directory, which every worker shares and each
+ *  run starts empty. */
+const tornDownOutcome = () => path.join(test.info().project.outputDir, 'boot-stall-torn-down-outcome.json');
+
+test('a stalled launch whose test is torn down under it is not made again', async () => {
+	test.setTimeout(60_000);
+	// An unhandled rejection fails the test, as expected, and the worker
+	// stops on it, tearing the test down while its body is still in the
+	// abandon, as Playwright's own did on CI (run 52770688188).
+	test.fail();
+	fs.rmSync(tornDownOutcome(), { force: true });
+	const binary = stallingTree('torn-down', 'every');
+	const { tmp, env } = scratchProfile();
+	// The helper grows the test's timeout as the stall is seen, right
+	// before the abandon: the rejection is raised there.
+	const info = test.info();
+	const grow = info.setTimeout.bind(info);
+	info.setTimeout = (timeout: number) => {
+		info.setTimeout = grow;
+		void Promise.reject(new Error('raised as the stall was seen'));
+		grow(timeout);
+	};
+	const outcomeFile = tornDownOutcome();
+	const outcome = (said: Record<string, unknown>) =>
+		fs.writeFileSync(outcomeFile, JSON.stringify({ ...said, apps: appOutputs().length }));
+	await launchPackagedApp(env, { binary, profile: tmp }).then(
+		(app) => {
+			outcome({ launched: true });
+			return stopApp(app);
+		},
+		(err: unknown) => outcome({ error: err instanceof Error ? err.message : String(err) })
+	);
+});
+
+test('the launch of the test torn down under it was refused, and nothing else was launched', () => {
+	expect(existsSync(tornDownOutcome()), 'what the test before this one left (the two run together)').toBe(true);
+	const said = JSON.parse(fs.readFileSync(tornDownOutcome(), 'utf8'));
+	fs.rmSync(tornDownOutcome(), { force: true });
+	expect(said.error).toMatch(/not launched again: its test had been torn down/);
+	expect(said.apps, 'the stalled launch alone').toBe(1);
 });

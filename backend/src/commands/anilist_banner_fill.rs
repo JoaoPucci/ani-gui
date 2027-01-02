@@ -1,18 +1,16 @@
 //! One show's AniList banner lookup, shared: the detail read's backfill
 //! and a Continue strip's warm ask for a show's banner through here, so
 //! a detail read while the warm's lookup is out takes its answer
-//! instead of asking AniList again. Each lookup goes through the
-//! banner lane ([`crate::meta::anilist_media::banner_coalesced`]) as a
-//! background fill. Nothing is remembered once the answer is out:
+//! instead of asking AniList again. So does a held-back detail's retry,
+//! which runs on a copy of the state, though a page never waits on a
+//! lookup a retry leads ([`crate::commands::FillLookups`]). Each lookup
+//! goes through the banner lane
+//! ([`crate::meta::anilist_media::banner_coalesced`]) as a background
+//! fill, or a retry's as a retry. Nothing is remembered once the answer is out:
 //! whatever keeps it is the caller's business.
 
 use crate::app::AppState;
 use crate::error::Result;
-
-/// The banner lookups in flight, by app state, endpoint and show.
-static BANNERS_IN_FLIGHT: std::sync::LazyLock<
-    crate::meta::inflight::Inflight<Result<Option<String>>>,
-> = std::sync::LazyLock::new(Default::default);
 
 /// AniList's `bannerImage` for a Kitsu anime, reached through the ids
 /// Kitsu's mappings carry. `Ok(None)` when AniList has no banner or no
@@ -25,41 +23,41 @@ pub(crate) async fn banner_for_show(
     kitsu_id: &str,
     anilist_base: Option<&str>,
 ) -> Result<Option<String>> {
+    // Shared within the state ([`crate::commands::FillLookups`]): a
+    // held-fill retry's copy of the state joins a lookup (never the
+    // reverse: `fill_lookups::run_one_way`), while two states (two
+    // tests) never share.
+    let shared = crate::commands::fill_lookups::key(kitsu_id, anilist_base);
     let lane = crate::commands::strip_warm::fill_lane(state, anilist_base);
-    let shared = shared_key(&lane, kitsu_id);
-    BANNERS_IN_FLIGHT
-        .run(shared, || async {
-            let ids = crate::commands::external_ids::external_ids_for(state, kitsu_id).await?;
-            // Neither id: nothing to ask AniList, as the single lookup
-            // asks nothing; no lane is opened for it.
-            if ids.mal.is_none() && ids.anilist.is_none() {
-                return Ok(None);
-            }
-            let want = crate::meta::anilist_batch::Want {
-                mal: ids.mal,
-                anilist: ids.anilist,
-            };
-            // The detail renders without it: a background fill.
-            crate::meta::anilist_gate::in_background(crate::meta::anilist_media::banner_coalesced(
-                &state.meta_http,
-                &lane,
-                want,
-                anilist_base,
-            ))
-            .await
-        })
+    let lookup = || async {
+        let ids = crate::commands::external_ids::external_ids_for(state, kitsu_id).await?;
+        // Neither id: nothing to ask AniList, as the single lookup
+        // asks nothing; no lane is opened for it.
+        if ids.mal.is_none() && ids.anilist.is_none() {
+            return Ok(None);
+        }
+        let want = crate::meta::anilist_batch::Want {
+            mal: ids.mal,
+            anilist: ids.anilist,
+        };
+        // The detail renders without it: a background fill.
+        crate::meta::anilist_gate::in_background(crate::meta::anilist_media::banner_coalesced(
+            &state.meta_http,
+            &lane,
+            want,
+            anilist_base,
+        ))
         .await
+    };
+    crate::commands::fill_lookups::run_one_way(&state.fill_lookups.banners, shared, lookup).await
 }
 
-/// The key a show's banner lookup is shared under: per lane and show.
-fn shared_key(lane: &str, kitsu_id: &str) -> String {
-    format!("{lane}\u{0}{kitsu_id}")
-}
-
-/// How many callers wait on `kitsu_id`'s banner lookup now, beside the
-/// one running it.
+/// How many callers wait on the banner lookup of `kitsu_id` a page or
+/// the warm of `state` leads now, beside the one running it.
 #[cfg(test)]
 pub(crate) fn sharing(state: &AppState, kitsu_id: &str, anilist_base: Option<&str>) -> usize {
-    let lane = crate::commands::strip_warm::fill_lane(state, anilist_base);
-    BANNERS_IN_FLIGHT.sharing(&shared_key(&lane, kitsu_id))
+    state
+        .fill_lookups
+        .banners
+        .sharing(&crate::commands::fill_lookups::key(kitsu_id, anilist_base))
 }

@@ -71,16 +71,32 @@ frontend/
 ## Running tests locally
 
 ```sh
+# Every line runs from the repository root.
 # Bash (the arch harness)
 tests/bash/helpers/install-bats.sh    # one-time, pins bats-core + plugins
 tests/bash/helpers/run-suite.sh
 
-# Rust backend
-cd backend && cargo test --workspace
-cd backend && cargo test --test proptests
+# Rust backend (on Linux and Windows it needs yt-dlp, ffmpeg and
+# ffprobe on PATH: a few cases download through the real yt-dlp and
+# ffmpeg and read the file with ffprobe,
+# backend/src/commands/download_audio_real_tools_test.rs. CI runs the
+# yt-dlp the packages bundle, from the pin in DEPS in
+# electron/scripts/fetch-linux-deps.mjs and fetch-windows-deps.mjs,
+# through .github/actions/bundled-ytdlp; its Windows leg runs the
+# installer's ffmpeg, the zip pinned in INSTALL_TIME_DEPS in
+# electron/scripts/fetch-windows-deps.mjs)
+(cd backend && cargo test --workspace)
+(cd backend && cargo test --test proptests)
+# ... with the yt-dlp the packages bundle, as CI runs it (x86_64 Linux):
+# the Linux fetcher stages it beside the packages' other tools, so it
+# goes on PATH alone rather than with that folder
+(cd electron && pnpm run fetch:linux-deps)
+mkdir -p /tmp/ani-gui-ytdlp
+ln -sf "$PWD/electron/build-resources/linux/bin/yt-dlp" /tmp/ani-gui-ytdlp/yt-dlp
+(cd backend && PATH="/tmp/ani-gui-ytdlp:$PATH" cargo test --workspace)
 # ... and as CI's Unix legs run it, under a temporary directory whose
 # name a shell, a TOML string or a printf format reads specially
-cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace
+(cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo test --workspace)
 # ... and as CI runs it, offline: every request that honours the proxy
 # variables goes to a proxy that refuses it and records it, and the run
 # fails if one headed off this machine, even with every test green.
@@ -89,14 +105,14 @@ cd backend && TMPDIR="$(sh ../tools/hostile-tmpdir.sh "${TMPDIR:-/tmp}")" cargo 
 # The guard is run as its binary: `cargo run` would hand the suite its
 # package variables, and cargo rebuilds crates whose build scripts watch
 # them, ring among them
-cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features
+(cd backend && cargo fetch --locked && cargo build --manifest-path ../tools/offline-run/Cargo.toml && CARGO_NET_OFFLINE=true "${CARGO_TARGET_DIR:-../tools/offline-run/target}/debug/offline-run" cargo test --workspace --all-features)
 
 # Frontend
-cd frontend && pnpm test
-cd frontend && pnpm test:acceptance
+(cd frontend && pnpm test)
+(cd frontend && pnpm test:acceptance)
 
 # Electron main-process helpers (node:test over electron/lib/*.test.cjs)
-cd electron && pnpm test
+(cd electron && pnpm test)
 
 # Architectural invariants (always fast; ci_caches.sh, flag_overrides.sh,
 # test_run_key.sh and electron_unit.sh, and the bats
@@ -143,7 +159,7 @@ The e2e workflow also builds the release-shaped package in a job of
 its own, checks its backend, and drives it with the three specs that
 hold what a release must not have (`flag-overrides-release.spec.ts`,
 `video-sites-release.spec.ts`, `anilist-release.spec.ts`), and those
-alone; in the e2e job they skip, saying so. Every
+alone; in the e2e suite's own run they skip, saying so. Every
 spec launches the e2e package through
 `electron/e2e/launch.ts`, which mutes it and refuses to open it on a
 display someone may be looking at (`electron/lib/e2e-display.cjs`).
@@ -155,15 +171,26 @@ switches, display check, environment (a flags file the shell left set
 dropped, `electron/lib/e2e-launch-env.cjs`) and policy guard (over the
 app's output alone, since Playwright is not attached to its pages).
 
-The same helper keeps the backend off the network. A spec can set its
+The same helper keeps the app off the network. A spec can set its
 stubs only once the app is up, by which time the first page has
-already made its requests. Every launch therefore points the backend's
-proxy settings at a local proxy that refuses every connection and
-records it (`outboundAttempts`). Loopback is exempt, so a spec's own
-local servers still answer. `smoke.spec.ts` checks that a request only
-GitHub could answer ends up at that proxy instead. A spec whose page
-should run on stubs alone does four things: it finds the app's window
-with `appWindow` before setting any route, sets `refuseUnstubbed`
+already made its requests. Every launch therefore points the app at a
+local proxy that refuses every connection and records it
+(`outboundAttempts`). The backend gets the proxy through the proxy
+variables. Chromium gets it on its command line too, because on a
+desktop whose proxy settings it reads (GNOME, KDE and the desktops
+built on them) Chromium follows those settings instead of the
+variables (`proxySwitches` in `electron/lib/e2e-launch-env.cjs`).
+Loopback is exempt, so a spec's own local servers still answer.
+`smoke.spec.ts` checks that a request only GitHub could answer ends up
+at that proxy instead. `chromium-proxy.spec.ts` checks the same for a
+request the main process's session makes. It launches the app on a
+KDE desktop of its own, set to use no proxy, so it fails without the
+switch on CI and on a developer's machine alike. Its second case
+starts `spawnPackagedApp` under a program that prints the command line
+it was handed in the app's place, and requires the switch there,
+naming the proxy the environment names. A spec whose page should run
+on stubs alone does four things: it finds the app's window with
+`appWindow` before setting any route, sets `refuseUnstubbed`
 (which takes that window) before its stubs, mounts the page again with
 `remountFirstPage`, and asserts that no request was left unanswered.
 `smoke.spec.ts` and `keyring-unresponsive.spec.ts` do. The window comes
@@ -281,21 +308,28 @@ already gone stuck without having painted, which no healthy launch
 does. While Playwright's launch is pending, the helper watches the
 app's output for that signature (`isBootStall` in
 `electron/lib/cold-launch.cjs`, tested on recorded CI output). When it
-appears, the helper stops that app through its own process group,
-waits for its backend to stop and restores the profile as the spec
-left it. Then it launches once more. A second stall fails the test, as
-does a stall in a launch that names no `profile`. Any other failure
-propagates as it came. The relaunch is written to the test's stderr
-with the abandoned launch's output, which the CI log shows even when
-the test passes, and is attached to the test's report. As soon as the
+appears, the helper kills that app outright through its own process
+group, waits for its backend to stop and restores the profile as the
+spec left it. It never asks the app to quit: a quit lets Playwright's
+pending launch go on against a main process on its way out, and
+Playwright's own listener then fails in a way nothing can catch, which
+fails the test and tears it down under the relaunch. Then it launches
+once more. A second stall fails the test, as does a stall in a launch
+that names no `profile`. A stall in a launch whose test has already
+been torn down (`tornDown` in `electron/e2e/policy-guard.ts`) fails
+that launch with no relaunch, the test having failed already. Any
+other failure propagates as it came. The relaunch is written to the
+test's stderr with the abandoned launch's output, which the CI log
+shows even when the test passes, and is attached to the test's
+report. As soon as the
 stall is seen, the test's timeout grows by the time the stalled launch
 has taken and the most stopping it can take. A launch started less
 than about 16 s before its test's timeout is not rescued: the timeout
 comes before the stall can be seen.
 `boot-stall.spec.ts` makes the stall in the packaged app with
 Chromium's `--renderer-startup-dialog`, which pauses every renderer as
-it starts, and runs the relaunch, a second stall and a launch without
-a profile.
+it starts, and runs the relaunch, a second stall, a launch without a
+profile, and a stall whose test is torn down during the abandon.
 
 A spec that plays a stream starts it as a viewer does, by clicking the
 home page's Continue card (`electron/e2e/real-play.ts`), and the play
@@ -402,7 +436,9 @@ in a process group of its own; `electron/lib/own-group.cjs` sends
 SIGTERM to the app's main process alone, then SIGKILL to its group if
 the app is still there, and only while the group is provably the app's:
 its main process not yet reaped, leading the group, running the binary
-it was launched from. SIGTERM to the whole group would kill Chromium's
+it was launched from. (The abandon of a stalled launch, above, is the
+one stop that sends no SIGTERM and kills the group at once.) SIGTERM to
+the whole group would kill Chromium's
 helpers in the same instant as the main process, and the app would
 usually end by that signal instead of quitting
 (`electron/lib/termination-signals.cjs`, which keeps Chromium from
@@ -441,11 +477,19 @@ it quits. A spec may still call `app.close()` to watch the app quit by
 itself (`keyring-unresponsive.spec.ts`), as long as `stopApp` follows.
 The teardown also waits for any stop still under way, such as one the
 cold-launch retry stopped waiting for, so the next test does not start
-beside it. `stop-app-guard.spec.ts` runs the guard's check. The guard
-runs the specs rather than reading them: whether a `.close()` ends the
-app depends on what its receiver is, which a `grep` cannot tell. It
+beside it. It waits, too, for a launch the test left under way, for up
+to 20 s, and stops what that launch hands over; one still pending then
+fails the test, named. Once the teardown has begun, the launch helper
+starts no launch for that test while it is Playwright's current one:
+the body of a test the worker stopped on an unhandled error goes on
+running, and its app would be recorded after the teardown had stopped
+the test's apps (`torn-down.spec.ts`, `torn-down-launch.spec.ts`).
+`stop-app-guard.spec.ts` runs the guard's check. The guard runs the
+specs rather than reading them: whether a `.close()` ends the app
+depends on what its receiver is, which a `grep` cannot tell. It
 does not see `spawnPackagedApp`'s children, which
-`terminal-closed.spec.ts` stops itself, nor an app launched in a
+`terminal-closed.spec.ts` stops itself and `chromium-proxy.spec.ts`
+waits out (its child is a program that exits on its own), nor an app launched in a
 `beforeAll`, outside any test; no spec launches one there.
 
 CI runs the same suite on X11, under Xvfb (`xvfb-run`): GitHub's
@@ -546,17 +590,57 @@ Every PR runs all gating workflows; merge blocks until they're green:
 | `rust.yml`, job `episode map oracle agreement` | PR touches `backend/**`, `tests/fixtures/tracker-map/**`, `tests/tracker-map-oracle/**`, `docs/title-resolution.md` or the workflow — the same script | yes |
 | `rust.yml`, job `steps oracle agreement` | the same changes as the Rust pipeline; puts the grid `tests/steps-oracle/oracle.py` generates to the steps route in both switch states | its job always reports; whether it is required is the repository's ruleset |
 | `frontend.yml` | PR touches `frontend/**` | yes |
-| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and report a no-op otherwise | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; the release-shaped package and Windows backend jobs report without being required checks |
+| `e2e.yml` | always fires; its jobs do the work when the PR touches `backend/`, `frontend/`, `electron/`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `.github/actions/{apt,pnpm}-install/` or the workflow, and otherwise report a no-op (the e2e shards are skipped instead) | yes, its `Playwright + _electron` and `Electron helper tests (windows-latest)` jobs; `Playwright + _electron` passes only when the e2e package build and its four shards did ([below](#the-e2e-suite-in-ci-in-four-shards)); the build, the shards, and the release-shaped package and Windows backend jobs report without being required checks themselves |
 | `arch.yml` | always | yes |
 | `mutation.yml` | nightly cron + manual dispatch | no (informational) |
 | `release-gate.yml` | every PR; the gate on stale trust evidence (`tools/trust-evidence-gate.sh`, which `tests/bash/arch/trust_evidence_gate.bats` runs) runs only when the PR changes the version in `electron/package.json`, as a release or a hotfix does — decided by `tools/release-filter.sh`, which `tests/bash/arch/release_filter.bats` runs, from the PR's own changes since it branched | its `release gate (trust evidence)` job always reports, passing when the gate passed or was not needed; whether it is required is the repository's ruleset |
 | `packages.yml` | every PR; the builds run only when the PR touches `electron/package.json`, `electron/build-resources/**`, `electron/scripts/fetch-{windows,linux}-deps.mjs`, `electron/scripts/repack-appimage.mjs`, `electron/lib/{dep-staging,linux-launcher,appimage-tree,sandbox-probe}.cjs`, an `electron/electron-builder.*` config, an `.npmrc` (root or `electron/`), `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `package.json`, `backend/.cargo/**`, `rust-toolchain.toml`, `.github/actions/{pnpm,apt}-install/`, its filter, `tools/package-shape.sh`, `tools/appimage-catalog-check.sh` or the workflow — decided by `tools/packages-filter.sh`, which `tests/bash/arch/packages_filter.bats` runs, from the PR's own changes since it branched; also started by hand | yes, its `packages-build` job, which passes when the builds and the AppImage start-up check passed or were not needed |
 
+### The e2e suite in CI, in four shards
+
+`e2e.yml` builds the e2e package once, in its `e2e package build` job,
+which also runs the Electron helper tests and lists every test in the
+suite (`playwright test --list`). It hands the package to the four
+`e2e shard (N)` jobs as one tarball and records the tarball's
+checksum; each shard checks its copy against that checksum before
+unpacking it, so all four test the same build. Each shard runs its
+part with `playwright test --shard=N/4`, on a runner of its own.
+Playwright deals out whole spec files, in order, by test count rather
+than by time, so a long spec file stays whole in one shard and the
+slowest shard sets how long the suite takes. Files are dealt in path
+order, so where a file falls depends on its name and on how many tests
+come before it. The focus-ring walks are four spec files
+(`app-pages-`, `franchise-`, `home-` and `player-focus-rings.spec.ts`,
+sharing `focus-rings.ts`) because as one file they took about eight
+minutes of one shard. A shard runs under the
+configuration the whole suite ran under: one worker, so one app at a
+time on the shard's own Xvfb display, and no retries. What differs is
+that each shard starts on a fresh runner, and a spec file may follow
+other files than it did in one run of the whole suite. On CI the
+config also forbids `test.only`, which would narrow both the run and
+the list it is counted against to what it focuses.
+
+The required check `Playwright + _electron` is a job of its own that
+waits for the filter, the build and the shards, and reports however
+they ended. It passes in two cases. When the filter sent the pull
+request nowhere, the build reports its no-op and the shards are
+skipped. Otherwise the build and all four shards have to succeed, and
+between them the shards have to have run every test the build listed,
+each exactly once. On CI the config writes a JSON report beside the
+list and HTML ones (`electron/test-results/e2e-results.json`), and the
+check reads each shard's: a listed test no shard ran, a test two
+shards ran, a test with other than one result, a test the list does
+not have, or a shard whose downloaded tarball, hashed again after its
+run, has another checksum fails it. This part runs whenever the build
+succeeded, a failed shard included, and its log gives each shard's
+passed, failed, flaky and skipped counts beside the list's total. A
+failing shard uploads its HTML report as `playwright-report-shard-N`.
+
 ### The Electron helper tests in CI
 
 The main process's helper tests (`pnpm test` in `electron/`, node:test
 over `electron/lib/*.test.cjs`) run twice in `e2e.yml`: as a step of
-the `Playwright + _electron` job on `ubuntu-latest`, and as the job
+the `e2e package build` job on `ubuntu-latest`, and as the job
 `Electron helper tests (windows-latest)`. Much of the main process
 branches on the platform it runs on, and the Windows job is what runs
 those branches under Windows' own path module, file system and process
@@ -566,8 +650,9 @@ the session watcher, process groups read from `/proc`, a POSIX shell)
 skips there through node:test's `skip`, giving its reason, so the
 run's report lists what it did not run and why; every other case runs
 on both.
-`tests/arch/electron_unit.sh` holds that both jobs run the suite. Both
-are required checks.
+`tests/arch/electron_unit.sh` holds that both jobs run the suite. The
+Windows job is a required check; the build job is not one itself, but
+the required `Playwright + _electron` fails unless it passed.
 
 ### Packages built in CI
 
@@ -722,7 +807,7 @@ and two records hold what they answer:
   checks every answer against the backend, and the `scenario_*_test.rs`
   files assert the decisions the scenarios used to assert in the
   renderer. The Electron focus-ring walks
-  (`electron/e2e/focus-rings.spec.ts`) also serve some of these answers,
+  (`electron/e2e/focus-rings.ts`) also serve some of these answers,
   looked up by the case's name: a case renamed or dropped fails those
   walks. A scenario's new inputs are written by running it with
   `WATCH_ORDER_RECORD=1`, then
@@ -798,13 +883,14 @@ Targets:
 - **Rust**: `select_quality` invariants, m3u8 rewriter idempotency, URL token roundtrip, history file parse/serialize roundtrip, cache TTL monotonicity.
 - **TypeScript**: episode range parser (`"5-7"`, `"-1"`, `"5 6"`), search query sanitizer idempotency, Paraglide message-key existence in every locale.
 
-Three small state machines are held to a reference model written from their documentation, compared after every step:
+Four small state machines are held to a reference model written from their documentation, compared after every step:
 
 - a video source's health, `backend/src/sources/health_model_test.rs`: every sequence of up to eleven events (answers, each kind of failure, time up to or short of the trial, the clock set back, a restart) walked exhaustively, then longer sampled runs through the cache, a restart reopening it, with the outcomes the app's own readings make of what the site did (a site's error, a play's cut, Settings' Check). That run records through the health module, not through a source: that a card's check, a play the app prepares or the quiet check beside a guessed card's play that the site fails rests nothing is held by the sources' own tests;
 - a sign-in whose bearer a tracker refused, `frontend/src/lib/account/refused-bearer-model.test.ts`: refusals, a reader of the bearer renewing it, renewals landing or failing and their saves, a new sign-in, a disconnect and the clock, against the real account store;
-- the Continue rows' checks, `frontend/src/lib/history/checked-rows-model.svelte.test.ts`: start, press, forget, give up, check, the page ending and each bound firing, with and without cancellable bounds and rows checked from what was kept.
+- the Continue rows' checks, `frontend/src/lib/history/checked-rows-model.svelte.test.ts`: start, press, forget, give up, check, the page ending and each bound firing, with and without cancellable bounds and rows checked from what was kept;
+- the notices of tracker writes, `frontend/src/lib/account/write-notices.prop.test.ts`: progress and status writes for one show on two trackers and two accounts starting, held back by a rate limit, dropping, giving up after every try dropped, landing and being refused, and the viewer closing any notice, against the real toast stack. Every run of the file also goes through a few fixed interleavings besides the sampled ones.
 
-The two frontend ones are fast-check `fc.commands` runs.
+The three frontend ones are fast-check `fc.commands` runs.
 
 ## Architectural invariants
 
@@ -823,7 +909,10 @@ Cheap grep / AST tests under `tests/arch/`. They fail loudly when boundaries ero
 | The Electron main process opens with the warm-up of Node's lazy `performance` global (`electron/lib/warm-globals.cjs`), before anything can load fetch | `tests/arch/main_warm_up.sh` (grep); `electron/lib/warm-globals.test.cjs` runs the race the warm-up closes |
 | The Electron helper tests run on Linux and on Windows: a `windows-latest` job and an `ubuntu-latest` job of `e2e.yml` each install the workspace and run `pnpm test` in `electron/` with no condition beyond the workflow's filter | `tests/arch/electron_unit.sh` (PyYAML) |
 | The picker's recorded answers (`tests/picker-oracle/fixtures-golden.json`, `cases/`, `allowlist.json`, `tests/fixtures/hianime/picker/`) change only with the declaration lines of the versions its output is keyed under — the availability verdicts', the play rows', the reverse mappings' and the hianime memory's listing and rows — changed to text no earlier stamp held, and a stamp appended to `tests/picker-oracle/cache-stamp.tsv` | `tests/arch/picker_cache_stamp.sh` (git digests of the answers, each version's line read at column zero; `tests/bash/arch/picker_cache_stamp.bats` runs it); not seen: a picker change that moves no recorded answer (one pinned only by a Rust test beside the picker), a line changed without its value, a store filled by the pick and not declared, and the version a store joins the ledger at |
+| Every cache key family the video sources keep is declared in `backend/src/cache/families.rs` and listed by `families::live()`, the registry the launch's reclaim reads: no Rust file under `backend/src/sources` but a `*_test.rs` file spells `:v<digit>` or `"source-`, and every family `families.rs` declares at column zero (`pub(crate) const NAME: …`, `pub(crate) fn NAME() -> String {`) is named on exactly one line of `live()`, and any other function at column zero is one the check names as declaring no family | `tests/arch/cache_families.sh` (fixed strings, lines at column zero); not seen: a prefix spelled in another shape or taken from another module, and whether a family should be read past its lifetime. The keys a case reaches are held to the registry at run time by `backend/src/cache/families_guard.rs` |
+| No message for a show of one video (every message named `*_single` but the few whose suffix means something else) names an episode in its locale's words, which are the words each catalogue uses for one in the messages whose English names an episode, which the same file checks of those messages | `frontend/tests/copy/single-video-no-episode.test.ts` (vitest; `JSON.parse` over `frontend/messages/<locale>/*.json`); not seen: a film message not named `*_single`. `frontend/src/lib/play/single-video-copy.test.ts` holds the code to choosing those messages |
 | Every target a backend log call names with a string is one the default log keeps | `backend/src/logging_test.rs` (a `cargo test` that reads `target: "…"` as text and puts each to the subscriber the binary installs) |
+| A file the backend keeps is saved through `backend/src/whole_file.rs`: outside it, no Rust file under `backend/src` but a `*_test.rs` file names a way to open one for writing (`fs::write(`, `File::create` and every constructor named after it, `File::options(`, `OpenOptions::new(`, std and tokio alike, a read-only use of the builders counted too) except a file on a list that only shrinks (`tests/arch/file_writers.allow`), on as many lines as its entry says | `tests/arch/file_writers.sh` (fixed strings); inline `#[cfg(test)]` cases are counted with their file; not seen: a writer under another name, and other ways a file gets written (`fs::copy`, a spawned program) |
 
 ## Mutation testing (deferred)
 

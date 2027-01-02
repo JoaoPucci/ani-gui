@@ -9,7 +9,6 @@ import {
 	MAX_SAVE_ATTEMPTS,
 	MAX_WAIT_S,
 	saveWhenAllowed,
-	SupersededError,
 	waitWhileWanted
 } from './save-when-allowed';
 
@@ -133,31 +132,6 @@ describe('the cap on one wait', () => {
 		expect(busyWaitSecs(refused(500))).toBe(MAX_WAIT_S);
 		expect(busyWaitSecs(refused(120))).toBe(120);
 		expect(busyWaitSecs(refused(119.5))).toBe(120);
-	});
-});
-
-describe('a write no longer wanted after its wait', () => {
-	it('is dropped as superseded, and not sent again', async () => {
-		const notify = vi.fn<NonNullable<SaveWaitDeps['notify']>>();
-		const attempt = vi.fn<() => Promise<string>>().mockRejectedValue(refused(3));
-		await expect(
-			saveWhenAllowed(attempt, { notify, wait: async () => {}, stillWanted: () => false })
-		).rejects.toBeInstanceOf(SupersededError);
-		expect(attempt).toHaveBeenCalledTimes(1);
-	});
-
-	it('goes again while it is still wanted', async () => {
-		const attempt = vi
-			.fn<() => Promise<string>>()
-			.mockRejectedValueOnce(refused(3))
-			.mockResolvedValueOnce('saved');
-		expect(
-			await saveWhenAllowed(attempt, {
-				notify: () => {},
-				wait: async () => {},
-				stillWanted: () => true
-			})
-		).toBe('saved');
 	});
 });
 

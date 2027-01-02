@@ -674,7 +674,12 @@ async fn put_settings(
 static SAVING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 async fn delete_cache(State(state): State<Arc<AppState>>) -> Result<StatusCode, AniError> {
-    crate::cache::meta_cache_clear(&state.cache_pool)?;
+    // With the history held: a play stores its mapping and then the
+    // mark saying so, and a clear between the two would take the
+    // mapping for a guess.
+    crate::history::guard::hold(&state.history_path, |_| {
+        crate::cache::clear::clear_fetched(&state.cache_pool)
+    })?;
     // The sources' holes and joins went with it.
     crate::sources::kept_revision::moved();
     Ok(StatusCode::NO_CONTENT)
@@ -803,7 +808,9 @@ async fn get_play_stream(
 /// Resolution reports arrive first — `Searching …`, `Matched …`,
 /// `… links fetched` — because the stream opens before either tool
 /// runs. A range download adds its own `Matched …` and one
-/// `Playing episode N` per episode from the loop that drives them.
+/// `Playing episode N` per episode from the loop that drives them,
+/// but for an episode the file before already holds, with the video
+/// sources on, which it reports as included instead.
 /// Only then does the downloader's own stderr start, ANSI-stripped,
 /// with the run's speed beside it once a second as a
 /// `status.download.rate` line.
@@ -1301,6 +1308,10 @@ mod wire_contract_tests;
 mod facts_header_tests;
 
 #[cfg(test)]
+#[path = "clear_cache_test.rs"]
+mod clear_cache_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::meta::kitsu::KitsuClient;
@@ -1366,6 +1377,9 @@ mod tests {
             account_write_locks: crate::commands::account::AccountWriteLocks::new(),
             availability_refreshes:
                 crate::commands::availability_refresh::AvailabilityRefreshes::new(),
+            ids_reads: crate::commands::IdsReads::new(),
+            detail_reads: crate::commands::DetailReads::new(),
+            fill_lookups: crate::commands::FillLookups::new(),
             flags: crate::flags::FlagStore::fixed(crate::flags::DECLARED),
         }
     }

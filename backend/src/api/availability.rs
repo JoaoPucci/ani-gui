@@ -158,6 +158,10 @@ mod warm_sources_tests;
 mod joined_tests;
 
 #[cfg(test)]
+#[path = "availability_hole_table_test.rs"]
+mod hole_table_tests;
+
+#[cfg(test)]
 #[path = "availability_agree_test.rs"]
 mod agree_tests;
 

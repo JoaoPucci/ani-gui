@@ -22,9 +22,10 @@ impl Respond for UntilFlag {
 fn stage_tool(dir: &std::path::Path, script: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
     let p = dir.join("yt-dlp");
-    // Writes `video` to whatever path follows `-o`, where a real
+    // Writes `video` to the path that follows `-o`, read as yt-dlp reads
+    // its output template: every `%%` a single `%`. That is where a real
     // downloader puts its output.
-    let writes_output = "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then printf 'video' > \"$a\"; fi; prev=\"$a\"; done";
+    let writes_output = "prev=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf 'video' > \"$a\"; fi; prev=\"$a\"; done";
     std::fs::write(
         &p,
         format!("#!/bin/sh\n{script}\n{writes_output}\nexit 0\n"),
@@ -50,6 +51,7 @@ fn source(server: &MockServer) -> StreamSource {
         master_url: "https://cdn.example/x/master.m3u8".into(),
         referer: Some("https://embed.example/".into()),
         subtitles: vec![track(server)],
+        separate_audio: false,
     }
 }
 
@@ -87,6 +89,7 @@ async fn sidecars_are_fetched_while_the_transfer_runs() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect("the transfer completes");
@@ -133,6 +136,7 @@ async fn a_failed_transfer_does_not_wait_on_a_stalling_track() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect_err("the transfer failed");
@@ -222,6 +226,7 @@ async fn a_failed_transfer_leaves_no_sidecar_it_fetched() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect_err("the transfer failed");
@@ -277,6 +282,7 @@ async fn a_sidecar_takes_its_name_only_once_the_transfer_has_succeeded() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect("the transfer completes");
@@ -326,6 +332,7 @@ async fn a_tool_that_writes_nothing_installs_no_sidecar() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect("a tool that writes nothing is not a failed transfer");
@@ -376,6 +383,7 @@ async fn sidecars_install_beside_an_episode_already_at_its_name() {
         &mut |_| {},
         &super::super::download_pacing::Pacing::never(),
         "",
+        None,
     )
     .await
     .expect("having the episode already is not a failure");
@@ -462,6 +470,7 @@ async fn sidecars_beside_live_playback_are_fetched_one_at_a_time() {
         &mut |_| {},
         &pacing,
         "",
+        None,
     )
     .await
     .expect("the transfer completes");
@@ -581,6 +590,7 @@ async fn the_shows_folder_is_made_first_or_the_transfer_fails_before_fetching() 
                 &mut |_| {},
                 &super::super::download_pacing::Pacing::never(),
                 "",
+                None,
             )
             .await
         }
