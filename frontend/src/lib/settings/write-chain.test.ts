@@ -215,8 +215,8 @@ describe('a failure telling whether a write is out', () => {
 	});
 });
 
-/** A settings file whose writes land after `delays[i]` turns of the
- *  event loop, the i-th write taking the i-th delay. */
+/** A settings file whose writes land, or are refused, after `delays[i]`
+ *  turns of the event loop, the i-th write taking the i-th delay. */
 function settingsFile(start: Config, delays: readonly number[] = []) {
 	let stored = start;
 	let writes = 0;
@@ -232,6 +232,12 @@ function settingsFile(start: Config, delays: readonly number[] = []) {
 		put: async (cfg: Config) => {
 			await turns(delays[writes++] ?? 0);
 			stored = cfg;
+		},
+		/** A put the backend refuses, after the same delay a write
+		 *  takes, storing nothing. */
+		refuse: async (): Promise<void> => {
+			await turns(delays[writes++] ?? 0);
+			throw new Error('unsaved');
 		}
 	};
 }
@@ -303,6 +309,69 @@ describe('a change to the settings made outside the Settings page', () => {
 				}
 			),
 			{ numRuns: 60 }
+		);
+	});
+
+	it('holds exactly the changes that landed, in the order made, when any fail at the read or the put, and runs every one', async () => {
+		const keys = ['image_cache_cap_mb', 'auto_play_next', 'primary_account', 'mode'] as const;
+		const fails = ['nothing', 'read', 'put'] as const;
+		await fc.assert(
+			fc.asyncProperty(
+				fc.array(
+					fc.record({
+						key: fc.constantFrom(...keys),
+						value: fc.integer(),
+						fails: fc.constantFrom(...fails)
+					}),
+					{ minLength: 1, maxLength: 6 }
+				),
+				fc.array(fc.nat(3), { maxLength: 6 }),
+				async (changes, delays) => {
+					const run = createWriteChain();
+					const file = settingsFile(config('sub'), delays);
+					const ran: number[] = [];
+					const outcomes = await Promise.allSettled(
+						changes.map(({ key, value, fails }, i) =>
+							changeInTurn(
+								run,
+								async () => {
+									ran.push(i);
+									const cfg = await file.get();
+									if (fails === 'read') throw new Error('unread');
+									return cfg;
+								},
+								(cfg) => ({ ...cfg, [key]: value }) as Config,
+								// A put that fails does so after its delay, as one the
+								// backend answers.
+								(cfg) => (fails === 'put' ? file.refuse() : file.put(cfg))
+							)
+						)
+					);
+					// The model: each change that lands applies to what the
+					// ones landed before it left; a failed one leaves it as
+					// it was and answers its own failure.
+					let model = config('sub') as unknown as Record<string, unknown>;
+					const answered: unknown[] = [];
+					for (const { key, value, fails } of changes) {
+						if (fails === 'read') answered.push({ failed: 'unread' });
+						else if (fails === 'put') answered.push({ failed: 'unsaved' });
+						else {
+							model = { ...model, [key]: value };
+							answered.push({ sent: model });
+						}
+					}
+					expect(ran).toEqual(changes.map((_, i) => i));
+					expect(
+						outcomes.map((o) =>
+							o.status === 'fulfilled' ? { sent: o.value } : { failed: (o.reason as Error).message }
+						)
+					).toEqual(answered);
+					expect(file.stored()).toEqual(model);
+					await run.last();
+					expect(run.busy()).toBe(false);
+				}
+			),
+			{ numRuns: 100 }
 		);
 	});
 });
