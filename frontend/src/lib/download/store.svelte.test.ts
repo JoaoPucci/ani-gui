@@ -336,9 +336,10 @@ describe('parseProgressStatus', () => {
 		downloadStore.dismiss(id);
 	});
 
-	it('leaves tool output and unknown report names to the raw line', () => {
-		// An older frontend against a newer backend shows the raw
-		// line — still true — rather than pretending to know the key.
+	it('does not recognize tool output or unknown report names', () => {
+		// An older frontend against a newer backend shows no report for
+		// such a line rather than pretending to know the key, and the
+		// dock never shows the line itself.
 		expect(parseProgressStatus('[download]  42.0% of 310MiB')).toBeNull();
 		expect(parseProgressStatus('status.download.brand_new_report')).toBeNull();
 		expect(parseProgressStatus('Playing episode 3')).toBeNull();

@@ -91,9 +91,9 @@ declare global {
 				defaultPath?: string;
 			}) => Promise<string | null>;
 			/** Open a native file picker dialog. Used by the settings
-			 *  page to let the user point at an external-player
-			 *  executable the lookup can't find. Returns the chosen
-			 *  absolute path or null on cancel. `filters` follows the
+			 *  page to let the user point at the external player's or
+			 *  Syncplay's program when the lookup can't find it.
+			 *  Returns the chosen absolute path or null on cancel. `filters` follows the
 			 *  Electron OpenDialog shape:
 			 *    [{ name: 'Executables', extensions: ['exe'] }] */
 			pickFile?: (options?: {
@@ -1706,8 +1706,9 @@ export interface DownloadArgs {
  *  stream. Not only tool output: the backend resolves the stream
  *  before either tool runs and reports that here too, and a range
  *  download adds a line per episode from the loop driving it. The
- *  renderer stores the latest line and the dock surfaces it under the
- *  active row. */
+ *  renderer stores the latest line; the dock shows its translation when
+ *  it is one of the backend's own reports, and nothing of a tool's
+ *  output. */
 export interface DownloadProgress {
 	line: string;
 }

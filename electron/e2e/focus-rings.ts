@@ -234,8 +234,9 @@
  *
  * This module holds the walks and what they read; the tests that run
  * them are four spec files, named for what they walk:
- * app-pages-focus-rings.spec.ts (the four pages at every size, the
- * episode field, About and Account, and the forced-colours walk),
+ * app-pages-focus-rings.spec.ts (the four pages at every size, with
+ * the video sources switched off and on, the episode field, About and
+ * Account, and the forced-colours walk),
  * franchise-focus-rings.spec.ts (the watch-order strip and the
  * franchise page), home-focus-rings.spec.ts (Continue Watching with
  * its link dialog, the update and download dialogs, the download bar
@@ -272,6 +273,7 @@ import {
 	stopApp,
 	stopDeadApp
 } from './launch';
+import { expectSwitch, sourcesSwitch } from './flags-file';
 import { playFromContinue, routeRealPlay, writeReplayConfig } from './real-play';
 import { answer } from './stubs';
 import { composite, contrastRatio, type Rgb } from '../../frontend/tests/lint/contrast';
@@ -282,7 +284,7 @@ export const manyTopRated = Array.from({ length: 14 }, (_, i) =>
 	i === 0 ? topRated[0] : { ...topRated[0], id: `${topRated[0].id}${i}` }
 );
 
-async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
+async function launchOnce(onLaunch: (app: ElectronApplication) => void, on: boolean) {
 	const tmp = path.join(os.tmpdir(), `ani-gui-focus-rings-${process.pid}-${Date.now()}`);
 	fs.mkdirSync(tmp, { recursive: true });
 	const app = await launchPackagedApp(
@@ -294,10 +296,11 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 			XDG_DATA_HOME: path.join(tmp, 'data'),
 			ANI_GUI_UNATTENDED: '1'
 		},
-		{ profile: tmp }
+		{ profile: tmp, ...sourcesSwitch(tmp, on) }
 	);
 	onLaunch(app);
 	const page = await appWindow(app);
+	await expectSwitch(page, on);
 
 	await page.route('**/api/**', async (r) => {
 		const p = new URL(r.request().url()).pathname;
@@ -339,6 +342,10 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 		if (p === '/api/kitsu/search') return j([]);
 		if (p === '/api/kitsu/search/page') return j({ hits: manyTopRated, next_offset: null });
 		if (p.startsWith('/api/play/stream')) return answer(r, { status: 503 });
+		// With the switch on, Settings lists the sources the backend reads
+		// from the scratch profile; nothing presses a check, so no site is
+		// asked.
+		if (p === '/api/sources') return r.continue();
 		return j(null);
 	});
 
@@ -349,13 +356,15 @@ async function launchOnce(onLaunch: (app: ElectronApplication) => void) {
 	return { app, page };
 }
 
-export async function launch() {
+/** Launches the app with the video sources' rollout switch `on`, or
+ *  off, the released app. */
+export async function launch(on = false) {
 	let pending: ElectronApplication | null = null;
 	return withColdLaunchRetry(
 		async () => {
 			const launched = await launchOnce((app) => {
 				pending = app;
-			});
+			}, on);
 			pending = null;
 			return launched;
 		},
@@ -1992,8 +2001,10 @@ export async function forcedColours(page: Page, on: boolean) {
 }
 
 /** The pages every walk covers, each with how to reach it from Home
- *  and the controls it must reach. */
-export function pagesOf(page: Page) {
+ *  and the controls it must reach. With the video sources switched on,
+ *  Settings holds the sources' list too, its switches and its Check
+ *  now. */
+export function pagesOf(page: Page, on = false) {
 	return [
 		{
 			label: 'home',
@@ -2034,7 +2045,9 @@ export function pagesOf(page: Page) {
 		},
 		{
 			label: 'settings',
-			need: [],
+			need: on
+				? ['[data-testid="sources-check-on"]', 'li[data-source] input[type="checkbox"]']
+				: [],
 			required: ['winctl', 'brand', 'nav', 'rail-foot', 'seg'],
 			go: async () => {
 				await page.locator('a.nav-link[href$="/settings"]').click();
@@ -2042,6 +2055,10 @@ export function pagesOf(page: Page) {
 				await expect(page.locator('select.select-input').first()).toBeVisible({
 					timeout: 15_000
 				});
+				if (on) {
+					await expect(page.locator('li[data-source]')).toHaveCount(3, { timeout: 15_000 });
+					await expect(page.locator('[data-testid="sources-check-on"]')).toBeVisible();
+				}
 			}
 		},
 		{

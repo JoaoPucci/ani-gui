@@ -35,23 +35,31 @@ fn stage_tool(dir: &std::path::Path, name: &str, script: &str) {
     std::fs::set_permissions(&p, perms).expect("chmod");
 }
 
-/// A tool that appends its arguments, one per line and a blank line
-/// after, to `log`, and writes a file where it was told to.
+/// The line a [`recording`] tool logs after its arguments. Not a blank
+/// line: a relayed run passes an empty argument.
+const END: &str = "::end::";
+
+/// A tool that appends its arguments, one per line and [`END`] after,
+/// to `log`, and writes a file where it was told to.
 fn recording(log: &std::path::Path) -> String {
     format!(
-        "printf '%s\\n' \"$@\" '' >> {}\nprev=\"\"\nlast=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf video > \"$a\"; fi; prev=\"$a\"; last=\"$a\"; done\ncase \"$0\" in *ffmpeg) printf video > \"$last\";; esac\nexit 0",
+        "printf '%s\\n' \"$@\" {END} >> {}\nprev=\"\"\nlast=\"\"\nfor a in \"$@\"; do if [ \"$prev\" = \"-o\" ]; then a=$(printf '%s' \"$a\" | sed 's/%%/%/g'); printf video > \"$a\"; fi; prev=\"$a\"; last=\"$a\"; done\ncase \"$0\" in *ffmpeg) printf video > \"$last\";; esac\nexit 0",
         crate::stub_file::sh_quote(log)
     )
 }
 
 /// Each run's arguments, from a [`recording`] log.
 fn runs(log: &std::path::Path) -> Vec<Vec<String>> {
-    std::fs::read_to_string(log)
-        .expect("the tool ran")
-        .split("\n\n")
-        .filter(|run| !run.trim().is_empty())
-        .map(|run| run.lines().map(str::to_string).collect())
-        .collect()
+    let mut runs = Vec::new();
+    let mut run = Vec::new();
+    for line in std::fs::read_to_string(log).expect("the tool ran").lines() {
+        if line == END {
+            runs.push(std::mem::take(&mut run));
+        } else {
+            run.push(line.to_string());
+        }
+    }
+    runs
 }
 
 fn english() -> AudioHint {

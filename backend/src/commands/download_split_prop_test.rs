@@ -5,6 +5,9 @@
 //! Under the working-folder cap the folder is not in the template at
 //! all (`download_ytdlp_output_test.rs`); past it, the rest of the path
 //! is, and the part's number still has to be its one field.
+//!
+//! Also the format, the join's arguments, and where a publication that
+//! found nothing the tool wrote sends the download.
 
 use super::*;
 use proptest::prelude::*;
@@ -125,5 +128,65 @@ proptest! {
         let tagged = at("-metadata:s:a:0").is_some();
         let known = hint.language != "xx";
         prop_assert_eq!(tagged, covers_all && known);
+    }
+}
+
+/// Publication's outcomes: the one a tool that wrote nothing ends in,
+/// the episode, and the failures that are not the tool's.
+fn any_publication() -> impl Strategy<Value = Result<Transferred>> {
+    use crate::error::DownloadToolFailure;
+    prop_oneof![
+        Just(Ok(Transferred::Episode)),
+        Just(Err(AniError::Scraper {
+            failure: DownloadToolFailure::Exited
+        })),
+        Just(Err(AniError::Scraper {
+            failure: DownloadToolFailure::NotStarted
+        })),
+        Just(Err(AniError::Scraper {
+            failure: DownloadToolFailure::Lost
+        })),
+        Just(Err(AniError::Io)),
+        Just(Err(AniError::TransferTimeout)),
+        Just(Err(AniError::EpisodeUnavailable)),
+    ]
+}
+
+proptest! {
+    /// A publication that found nothing the tool wrote goes on the way
+    /// the caller names, with the same error; every other outcome ends
+    /// the download with it, untouched.
+    #[test]
+    fn only_a_tool_that_wrote_nothing_goes_on_past_publication(
+        publication in any_publication(),
+        after_the_run in any::<bool>(),
+    ) {
+        let failed: fn(AniError) -> Next = if after_the_run {
+            Next::RunFailed
+        } else {
+            Next::Fallback
+        };
+        let wrote_nothing = matches!(
+            publication,
+            Err(AniError::Scraper {
+                failure: crate::error::DownloadToolFailure::Exited
+            })
+        );
+        let before = format!("{publication:?}");
+        let next = published(publication, failed);
+        match next {
+            Next::RunFailed(e) => {
+                prop_assert!(wrote_nothing && after_the_run);
+                prop_assert_eq!(format!("Err({e:?})"), before);
+            }
+            Next::Fallback(e) => {
+                prop_assert!(wrote_nothing && !after_the_run);
+                prop_assert_eq!(format!("Err({e:?})"), before);
+            }
+            Next::Done(done) => {
+                prop_assert!(!wrote_nothing);
+                prop_assert_eq!(format!("{done:?}"), before);
+            }
+        }
     }
 }

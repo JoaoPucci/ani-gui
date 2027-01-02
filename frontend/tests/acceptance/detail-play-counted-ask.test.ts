@@ -323,12 +323,22 @@ const downloadButton = () =>
 	Array.from(target.querySelectorAll<HTMLButtonElement>('button.btn-outline')).find((b) =>
 		words(b).includes(m.detail_download_button())
 	) ?? null;
-const words = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+/** The words `el` shows: what is hidden from the viewer, as the
+ *  placeholder's words are (laid out so it wraps as the buttons will,
+ *  never drawn, and hidden from assistive technology), is not read. */
+const words = (el: Element | null) => {
+	if (!el || el.closest('[aria-hidden="true"]')) return '';
+	const shown = el.cloneNode(true) as Element;
+	for (const hidden of shown.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+	return (shown.textContent ?? '').replace(/\s+/g, ' ').trim();
+};
 
-/** Play reads a plain "Play": no episode, no word on its being held. */
+/** Play reads a plain "Play": no episode, no word on its being held.
+ *  Its placeholder shows no words at all. */
 function readsPlainPlay(el: Element | null) {
 	const text = words(el);
-	expect(text).toContain(m.detail_play_button_play());
+	if (el?.closest('.action-skels')) expect(text).toBe('');
+	else expect(text).toContain(m.detail_play_button_play());
 	expect(text).not.toContain(m.detail_play_button_resume({ episode: '11' }));
 	expect(text).not.toContain(m.detail_play_button_replay({ episode: '10' }));
 	expect(text).not.toContain(m.detail_ep_held());

@@ -186,6 +186,7 @@
 	import { followPlayed } from '$lib/play/played-episode';
 	import {
 		computePlayLabel,
+		expectedPlayLabel,
 		isSingleVideo,
 		labelEpisode,
 		PLAIN_PLAY
@@ -2082,6 +2083,25 @@
 		}) ?? PLAIN_PLAY
 	);
 	const playLabel = $derived(playLabelText(playState));
+	/** What Play is laid out with while where it goes is asked, its
+	 *  words not drawn: the placeholder before the check, and the plain
+	 *  "Play" the button says between the check and the answer. On a
+	 *  show the history has watched it then names the episode, wider.
+	 *  Laid out with that label, the row wraps where the button will,
+	 *  and nothing under it moves when the label lands
+	 *  ($lib/detail/play-label `expectedPlayLabel`). */
+	const placeholderPlayText = $derived.by(() => {
+		if (playUnaired || playState.kind !== 'play') return playText;
+		const expected = expectedPlayLabel({
+			isSingleVideo: singleVideo,
+			resumeEntry,
+			leftPartWay: leftPartWay(resumeEntry ? parseHistoryEpisode(resumeEntry.ep_no) : null),
+			// The count Play's steps are asked with, so the label laid out
+			// is the one that answer names.
+			episodeCount: stepsCap()
+		});
+		return expected ? playLabelText(expected) : playText;
+	});
 
 	/** Whether the episode Play names cannot be played right now: drawn
 	 *  on the button as its tile draws it, and checked again on a click.
@@ -2730,7 +2750,7 @@
 													>
 												</span>
 											{:else}
-												<span>{playText}</span>
+												<span class:play-reserve={sourcesOn}>{placeholderPlayText}</span>
 											{/if}
 										</span>
 										<span class="btn action-skel" aria-hidden="true">
@@ -2769,8 +2789,17 @@
 												>{m.detail_play_unchecked()} · {m.detail_ep_held_again()}</span
 											>
 										</span>
+									{:else if placeholderPlayText !== playText}
+										<!-- A plain "Play" while where it goes is asked, laid out
+										     with the label it most likely names, so the row stays
+										     when that lands. -->
+										<span class="play-sized" class:play-reserve={sourcesOn}>
+											<span>{playText}</span>
+											<span class="play-sizer" aria-hidden="true" data-words={placeholderPlayText}
+											></span>
+										</span>
 									{:else}
-										<span>{playText}</span>
+										<span class:play-reserve={sourcesOn}>{playText}</span>
 									{/if}
 								</button>
 							{/if}
@@ -4788,6 +4817,34 @@
 		align-items: flex-start;
 		line-height: 1.15;
 		text-align: start;
+	}
+	/* With the video sources on, a Play may turn out held and say so on
+	   a second line. Every Play, and its placeholder, keeps room for that
+	   line, so the row is as tall either way and nothing under it moves
+	   when the answer lands: the label's line and the held line, at the
+	   leading of .play-words. */
+	.play-reserve {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: calc((1em + 0.75em) * 1.15);
+	}
+	/* The plain "Play" and the label laid out under it share one cell:
+	   the button is as wide as the wider, and draws only "Play". The
+	   label is generated content, so it is no part of the button's text
+	   for anything that reads it. Set after .play-reserve, whose
+	   display this one overrides; the reserved height still holds. */
+	.play-sized {
+		display: inline-grid;
+		align-items: center;
+	}
+	.play-sized > * {
+		grid-area: 1 / 1;
+	}
+	.play-sizer {
+		visibility: hidden;
+	}
+	.play-sizer::before {
+		content: attr(data-words);
 	}
 	.play-held {
 		font-size: 0.75em;

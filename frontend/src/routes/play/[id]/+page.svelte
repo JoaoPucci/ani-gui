@@ -6450,9 +6450,7 @@
 												<span class="ep-card-foot-len">{m.detail_ep_not_listed()}</span>
 											{:else if meta?.kind === 'held'}
 												<span class="ep-card-foot-len ep-card-held"
-													><span>{m.detail_ep_held()}</span><span class="ep-card-held-again"
-														>{m.detail_ep_held_again()}</span
-													></span
+													>{m.play_episode_held_short()}</span
 												>
 											{:else if meta?.kind === 'length'}
 												<span class="ep-card-foot-len"
@@ -8366,16 +8364,16 @@
 		letter-spacing: 0;
 		text-transform: none;
 	}
-	/* An episode that cannot be played right now says so and says what
-	   a click does, both always written, the second in the number's
-	   tier. */
+	/* An episode that cannot be played right now says so in one word,
+	   the full sentence in the card's tooltip. At the smallest window a
+	   card is about 81px wide: the word is set in the body face, the
+	   narrower, so "Indisponível" fits whole, and without the dot, which
+	   with it would wrap off on its own. */
 	.ep-card-held {
-		display: inline-flex;
-		flex-wrap: wrap;
-		column-gap: var(--space-2);
+		font-family: var(--font-body);
 	}
-	.ep-card-held-again {
-		color: var(--bone-100);
+	.ep-card-held::before {
+		content: none;
 	}
 	.ep-card-foot-title {
 		font-family: var(--font-body);
