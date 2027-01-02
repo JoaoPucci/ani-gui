@@ -1625,7 +1625,8 @@ where
                         // run, and falls back to ffmpeg as one that
                         // exited non-zero does.
                         split::Next::RunFailed(e) => break (e, false, relayed.is_some()),
-                        // A join that failed is not the relay's doing.
+                        // A join that failed, or a part the master may
+                        // carry in its variants, is not the relay's doing.
                         split::Next::Fallback(e) => break (e, false, false),
                     }
                 }

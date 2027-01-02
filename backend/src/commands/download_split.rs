@@ -162,8 +162,10 @@ pub(super) fn join_args(scratch: &Path, audio: Option<&AudioHint>) -> Vec<OsStri
     args
 }
 
-/// How a download goes on once yt-dlp has exited cleanly: ended, with
-/// what the download ends in, or on to the ffmpeg fallback.
+/// How a download goes on once yt-dlp is done with the scratch — it
+/// exited cleanly, or an earlier run was taken down with both parts
+/// whole: ended, with what the download ends in, or on to the ffmpeg
+/// fallback.
 #[derive(Debug)]
 pub(super) enum Next {
     /// The download ends here.
@@ -182,14 +184,15 @@ pub(super) enum Next {
 /// there, or an empty file, failed, and `failed` says how the download
 /// goes on from that: [`Next::RunFailed`] when yt-dlp wrote the
 /// scratch, [`Next::Fallback`] when the join did.
-fn published(published: Result<Transferred>, failed: fn(AniError) -> Next) -> Next {
-    match published {
+fn published(outcome: Result<Transferred>, failed: fn(AniError) -> Next) -> Next {
+    match outcome {
         Err(e) if is_tool_exited(&e) => failed(e),
         done => Next::Done(done),
     }
 }
 
-/// What a yt-dlp run that exited cleanly leads to. Without a `plan`,
+/// What a yt-dlp run that exited cleanly leads to, or one taken down
+/// once both parts were whole ([`fetched`]). Without a `plan`,
 /// the scratch is published ([`finish`]). Under one, the parts decide:
 /// none written is a run that wrote nothing, which failed;
 /// one without the other is the chosen audio not there — or its video
