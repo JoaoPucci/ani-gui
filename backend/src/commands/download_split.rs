@@ -178,11 +178,13 @@ pub(super) enum Next {
     Fallback(AniError),
 }
 
-/// What publishing the scratch yt-dlp wrote leads to: a run that left
-/// nothing there, or an empty file, failed.
-fn published_run(published: Result<Transferred>) -> Next {
+/// What publishing the scratch leads to. A tool that left nothing
+/// there, or an empty file, failed, and `failed` says how the download
+/// goes on from that: [`Next::RunFailed`] when yt-dlp wrote the
+/// scratch, [`Next::Fallback`] when the join did.
+fn published(published: Result<Transferred>, failed: fn(AniError) -> Next) -> Next {
     match published {
-        Err(e) if is_tool_exited(&e) => Next::RunFailed(e),
+        Err(e) if is_tool_exited(&e) => failed(e),
         done => Next::Done(done),
     }
 }
@@ -195,7 +197,8 @@ fn published_run(published: Result<Transferred>) -> Next {
 /// when the hint covers every rendition, and goes on to the fallback
 /// when it does not, since the language may ride in the variants; and
 /// both are joined into the scratch under `deadline`, the parts
-/// removed, and the scratch published.
+/// removed, and the scratch published — a join that wrote nothing
+/// there failed, as one that exited non-zero did.
 pub(super) async fn exited<F>(
     plan: Option<&Plan>,
     scratch: &Scratch,
@@ -207,14 +210,16 @@ where
     F: FnMut(&str) + Send,
 {
     let Some(plan) = plan else {
-        return published_run(finish(scratch, target, on_line).await);
+        return published(finish(scratch, target, on_line).await, Next::RunFailed);
     };
     match (
         is_whole(&scratch.path, VIDEO),
         is_whole(&scratch.path, AUDIO),
     ) {
         (true, true) => {}
-        (false, false) => return published_run(finish(scratch, target, on_line).await),
+        (false, false) => {
+            return published(finish(scratch, target, on_line).await, Next::RunFailed);
+        }
         _ => {
             // With every rendition a playlist of its own, yt-dlp saw
             // them all, and the language is not in the master. Without,
@@ -251,7 +256,7 @@ where
     for n in [VIDEO, AUDIO] {
         let _ = std::fs::remove_file(part(&scratch.path, n));
     }
-    Next::Done(finish(scratch, target, on_line).await)
+    published(finish(scratch, target, on_line).await, Next::Fallback)
 }
 
 #[cfg(test)]
