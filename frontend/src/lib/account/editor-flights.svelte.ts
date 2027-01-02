@@ -5,7 +5,7 @@
 // `editor-flight.ts` and `editor-lifecycle.ts`; this holds the state.
 
 import type { Provider } from './types';
-import { accountStanding } from './held-account';
+import { accountStanding, editorStanding } from './held-account';
 import {
 	flightFor,
 	NO_FLIGHTS,
@@ -29,13 +29,14 @@ class EditorFlightStore {
 	pendings = $state.raw<ShowPendings>(NO_SHOW_PENDINGS);
 
 	/** The write in flight that still locks `kitsuId`'s editor: one whose
-	 *  trackers are still connected as the users it listed. Reactive to
-	 *  the account store. */
+	 *  trackers are still connected as the users it listed, or are in the
+	 *  middle of a change that may end on them. Reactive to the account
+	 *  store. */
 	locking(kitsuId: string): Flight | null {
 		const flight = flightFor(this.flights, kitsuId);
 		if (!flight) return null;
 		const holds = flightHolds(flight, (provider, listed) =>
-			accountStanding(provider as Provider, listed)
+			editorStanding(provider as Provider, listed)
 		);
 		return holds ? flight : null;
 	}

@@ -18,6 +18,14 @@ pub struct AudioHint {
     /// shaped like a plain tag, is not among them: a tool that drops
     /// renditions by language (the ffmpeg fallback) cannot name it.
     pub others: Vec<String>,
+    /// Whether every audio rendition in the master, in every group,
+    /// has a playlist of its own and a `LANGUAGE` shaped like a plain
+    /// tag: each is then in `language` or among `others`, and a tool
+    /// that drops `others` keeps a rendition in `language`. One with
+    /// no `LANGUAGE`, one not shaped like a tag, or one riding in the
+    /// variants is out of a drop's reach, and may be the one the tool
+    /// keeps instead.
+    pub covers_all: bool,
 }
 
 /// The hint for a tool that plays or downloads `master` for a play
@@ -53,10 +61,15 @@ pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
     if members.iter().any(|&i| shares(i)) {
         return None;
     }
+    let audio = || {
+        alternatives
+            .iter()
+            .filter(|a| a.media_type == AlternativeMediaType::Audio)
+    };
+    let covers_all =
+        audio().all(|a| a.uri.is_some() && a.language.as_deref().is_some_and(is_plain_tag));
     let mut others: Vec<String> = Vec::new();
-    let tagged = alternatives
-        .iter()
-        .filter(|a| a.media_type == AlternativeMediaType::Audio)
+    let tagged = audio()
         .filter_map(|a| a.language.as_deref())
         .filter(|l| !l.eq_ignore_ascii_case(&language) && is_plain_tag(l));
     for other in tagged {
@@ -64,7 +77,11 @@ pub fn hint(master: &[u8], wanted: Wanted) -> Option<AudioHint> {
             others.push(other.to_string());
         }
     }
-    Some(AudioHint { language, others })
+    Some(AudioHint {
+        language,
+        others,
+        covers_all,
+    })
 }
 
 /// Whether `master` names audio renditions with playlists of their own

@@ -27,6 +27,21 @@ fn master_variants_parse_sorted_by_height() {
     assert_eq!(variants[1].url, "https://cdn.example/op/720/index.m3u8");
 }
 
+/// A master cut off after a variant's `#EXT-X-STREAM-INF`, with no URI
+/// under it, lists the variants before it and nothing for that one.
+#[test]
+fn a_variant_with_no_uri_under_it_is_left_out() {
+    let cut = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\n720/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=1920x1080\n#EXT-X-ENDLIST\n";
+    let variants = parse_master_variants(cut);
+    assert_eq!(
+        variants
+            .iter()
+            .map(|v| (v.height, v.url.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(720, "720/index.m3u8")]
+    );
+}
+
 #[test]
 fn variant_selection_mirrors_the_scripts_quality_arms() {
     let variants = parse_master_variants(&fixture("master_op.m3u8"));
@@ -120,14 +135,21 @@ async fn quality_selection_joins_the_rendition_to_the_url_the_master_was_served_
         master_url: "https://cdn.example/v/old/master.m3u8".into(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     assert_eq!(
-        stream_url(&Moved, &source, "720").await.expect("selected"),
+        stream_url(&Moved, &source, "720")
+            .await
+            .expect("selected")
+            .url,
         "https://cdn.example/v/new/720/index.m3u8",
         "the rendition sits beside the manifest that named it"
     );
     assert_eq!(
-        stream_url(&Moved, &source, "best").await.expect("selected"),
+        stream_url(&Moved, &source, "best")
+            .await
+            .expect("selected")
+            .url,
         "https://cdn.example/v/new/master.m3u8",
         "the adaptive pick is the master that answered"
     );
@@ -182,10 +204,12 @@ async fn quality_selection_fetches_playlists_with_the_sources_referer() {
         master_url: "https://cdn.example/v/master.m3u8".into(),
         referer: Some("https://embed.example/".into()),
         subtitles: Vec::new(),
+        separate_audio: false,
     };
     let chosen = stream_url(&provider, &source, "720")
         .await
-        .expect("selected");
+        .expect("selected")
+        .url;
     assert_eq!(chosen, "https://cdn.example/v/720/index.m3u8");
     let fetched = provider.0.lock().expect("log").clone();
     assert_eq!(
@@ -214,6 +238,7 @@ fn source(master_url: &str) -> crate::scraper::provider::StreamSource {
         master_url: master_url.to_string(),
         referer: None,
         subtitles: Vec::new(),
+        separate_audio: false,
     }
 }
 
@@ -415,4 +440,49 @@ async fn a_set_quality_still_narrows_a_master_with_muxed_audio() {
         .await
         .expect("served master");
     assert_eq!(url, "https://cdn.example/sub/index-f2.m3u8");
+}
+
+/// The selection says, beside the stream, whether the master it read
+/// keeps its audio in renditions of its own, whatever the quality: a
+/// download decides from it whether its tools fetch the audio apart.
+#[tokio::test]
+async fn the_selection_says_whether_the_masters_audio_is_separate() {
+    let master = "https://cdn.example/x/master.m3u8";
+    for (fixture_name, separate) in [
+        ("dual_audio_japanese_default.m3u8", true),
+        ("dual_audio_english_default.m3u8", true),
+        ("single_audio.m3u8", false),
+        ("master_op.m3u8", false),
+    ] {
+        let cdn = crate::scraper::table_provider::TableProvider::new()
+            .playlist(master, fixture(fixture_name))
+            .playlists_default("#EXTM3U\n".to_string());
+        for quality in [MASTER, "720", "worst"] {
+            let selected = stream_url(&cdn, &source(master), quality)
+                .await
+                .expect("selected");
+            assert_eq!(
+                selected.separate_audio, separate,
+                "{fixture_name} at {quality}"
+            );
+        }
+    }
+}
+
+/// A provider's resolve carries the selection's finding on the stream
+/// it hands back.
+#[tokio::test]
+async fn a_resolve_carries_whether_the_masters_audio_is_separate() {
+    let master = "https://cdn.example/x/master.m3u8";
+    for (fixture_name, separate) in [
+        ("dual_audio_english_default.m3u8", true),
+        ("single_audio.m3u8", false),
+    ] {
+        let cdn = crate::scraper::table_provider::TableProvider::new()
+            .stream(7, "dub", master)
+            .playlist(master, fixture(fixture_name))
+            .playlists_default("#EXTM3U\n".to_string());
+        let stream = cdn.stream_for(7, "dub", "720").await.expect("resolved");
+        assert_eq!(stream.separate_audio, separate, "{fixture_name}");
+    }
 }

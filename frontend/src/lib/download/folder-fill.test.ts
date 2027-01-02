@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { folderFill } from './folder-fill';
+import { folderFill, folderFollower } from './folder-fill';
 
 describe('folderFill', () => {
 	it('opens on the folder handed, whatever the dialog held before', () => {
@@ -50,6 +50,51 @@ describe('folderFill', () => {
 						held = fill(true, handed, held);
 					}
 					expect(held).toBe(own ?? handed);
+				}
+			})
+		);
+	});
+});
+
+describe('folderFollower', () => {
+	it('says a folder handed after the dialog opened lands late', () => {
+		const follow = folderFollower();
+		expect(follow(true, '', '')).toEqual({ folder: '', late: false });
+		expect(follow(true, '/dl', '')).toEqual({ folder: '/dl', late: true });
+	});
+
+	it('says a folder written as the dialog opens does not', () => {
+		const follow = folderFollower();
+		expect(follow(true, '/dl', '')).toEqual({ folder: '/dl', late: false });
+		expect(follow(false, '/dl', '/dl')).toEqual({ folder: '/dl', late: false });
+		expect(follow(true, '/other', '/dl')).toEqual({ folder: '/other', late: false });
+	});
+
+	it('says nothing lands for the same folder handed again, or over one the viewer typed', () => {
+		const follow = folderFollower();
+		follow(true, '/dl', '');
+		expect(follow(true, '/dl', '/dl')).toEqual({ folder: '/dl', late: false });
+		expect(follow(true, '/late', '/mine')).toEqual({ folder: '/mine', late: false });
+	});
+
+	it('gives what folderFill gives, late exactly when an open dialog changes folder', () => {
+		const call = fc.record({
+			open: fc.boolean(),
+			handed: fc.constantFrom('', '/a', '/b'),
+			held: fc.constantFrom('', '/a', '/b', '/x')
+		});
+		fc.assert(
+			fc.property(fc.array(call, { maxLength: 15 }), (calls) => {
+				const fill = folderFill();
+				const follow = folderFollower();
+				let wasOpen = false;
+				for (const c of calls) {
+					const folder = fill(c.open, c.handed, c.held);
+					expect(follow(c.open, c.handed, c.held)).toEqual({
+						folder,
+						late: c.open && wasOpen && folder !== c.held
+					});
+					wasOpen = c.open;
 				}
 			})
 		);

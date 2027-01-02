@@ -7,7 +7,6 @@ import {
 	MAX_SAVE_ATTEMPTS,
 	MAX_WAIT_S,
 	saveWhenAllowed,
-	SupersededError,
 	waitWhileWanted
 } from './save-when-allowed';
 
@@ -82,17 +81,15 @@ describe('busyWaitSecs, by property', () => {
 });
 
 describe('saveWhenAllowed, by property', () => {
-	it('tries at most the cap, says each wait before it, and re-sends nothing once unwanted', async () => {
+	it('tries at most the cap, and says each wait before it', async () => {
 		await fc.assert(
 			fc.asyncProperty(
 				fc.integer({ min: 0, max: 8 }),
 				fc.integer({ min: 1, max: 6 }),
-				fc.integer({ min: 0, max: 8 }),
-				async (refusals, maxAttempts, wantedFor) => {
+				async (refusals, maxAttempts) => {
 					let attempts = 0;
 					let notices = 0;
 					let waits = 0;
-					let asked = 0;
 					const run = saveWhenAllowed(
 						async () => {
 							attempts += 1;
@@ -106,11 +103,7 @@ describe('saveWhenAllowed, by property', () => {
 							wait: async () => {
 								waits += 1;
 							},
-							maxAttempts,
-							stillWanted: () => {
-								asked += 1;
-								return asked <= wantedFor;
-							}
+							maxAttempts
 						}
 					);
 					const outcome = await run.then(
@@ -119,13 +112,10 @@ describe('saveWhenAllowed, by property', () => {
 					);
 					expect(attempts).toBeLessThanOrEqual(maxAttempts);
 					expect(notices).toBe(waits);
-					// Every wait is followed by one more attempt, unless the write
-					// was no longer wanted when it ended.
-					expect(attempts).toBe(outcome instanceof SupersededError ? waits : waits + 1);
+					// Every wait is followed by one more attempt.
+					expect(attempts).toBe(waits + 1);
 					if (outcome === 'saved') {
 						expect(attempts).toBe(refusals + 1);
-					} else if (outcome instanceof SupersededError) {
-						expect(asked).toBe(wantedFor + 1);
 					} else {
 						expect(attempts).toBe(Math.min(maxAttempts, refusals));
 					}
@@ -144,36 +134,6 @@ describe('saveWhenAllowed, by property', () => {
 			{ notify: () => {}, wait: async () => {} }
 		).catch(() => {});
 		expect(attempts).toBe(MAX_SAVE_ATTEMPTS);
-	});
-});
-
-describe('saveWhenAllowed once the write is no longer wanted, by property', () => {
-	it('ends superseded, with no attempt after the wait at which it stopped being wanted', async () => {
-		await fc.assert(
-			fc.asyncProperty(fc.integer({ min: 0, max: 4 }), async (wantedFor) => {
-				let attempts = 0;
-				let asked = 0;
-				const outcome = await saveWhenAllowed(
-					async () => {
-						attempts += 1;
-						throw shaped(429, '{"retry_after_secs":0}');
-					},
-					{
-						notify: () => {},
-						wait: async () => {},
-						maxAttempts: 10,
-						stillWanted: () => {
-							asked += 1;
-							return asked <= wantedFor;
-						}
-					}
-				).catch((e: unknown) => e);
-				expect(outcome).toBeInstanceOf(SupersededError);
-				// One first attempt, then one per wait while still wanted.
-				expect(attempts).toBe(wantedFor + 1);
-				expect(asked).toBe(wantedFor + 1);
-			})
-		);
 	});
 });
 

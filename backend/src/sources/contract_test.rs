@@ -65,6 +65,7 @@ fn served(languages: &[&str]) -> Served {
             referer: None,
             subtitles: languages.iter().map(|l| track(l)).collect(),
             read_from: Default::default(),
+            separate_audio: false,
         },
         length_secs: Some(1420.5),
         audio_languages: Vec::new(),

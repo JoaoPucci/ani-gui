@@ -87,8 +87,8 @@ beforeEach(() => {
 
 describe('syncWatchedToTrackers', () => {
 	it('fans the just-watched episode out to every connected tracker', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m', user_id: 'u-m' } };
 		byProvider.inhouse = { kind: 'disconnected' };
 		await syncWatchedToTrackers('kitsu-12', 7);
 		expect(updateProgress).toHaveBeenCalledTimes(2);
@@ -109,7 +109,7 @@ describe('syncWatchedToTrackers', () => {
 	});
 
 	it('holds a progress write AniList refuses, says so, and sends it when the wait ends', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValueOnce(refused(0)).mockResolvedValueOnce(null);
 		const push = vi.spyOn(toastStore, 'push');
 		await syncWatchedToTrackers('kitsu-12', 7);
@@ -124,7 +124,7 @@ describe('syncWatchedToTrackers', () => {
 	});
 
 	it('tells the user a progress write that could not be saved', async () => {
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m' } };
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m', user_id: 'u-m' } };
 		updateProgress.mockRejectedValue(new Error('offline'));
 		await syncWatchedToTrackers('kitsu-12', 7);
 		const errors = toastStore.items.filter((t) => t.kind === 'error').map((t) => t.message);
@@ -136,7 +136,10 @@ describe('syncWatchedToTrackers', () => {
 	it('says in the log why a progress write could not be saved, naming the tracker and never the bearer', async () => {
 		// The toast is all the viewer gets; the log is all anyone gets
 		// afterwards. A backend refusal names its status and error key.
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-secret-a' } };
+		byProvider.anilist = {
+			kind: 'connected',
+			account: { access_token: 'tok-secret-a', user_id: 'u-a' }
+		};
 		updateProgress.mockRejectedValue(
 			Object.assign(new Error('account api 422'), {
 				status: 422,
@@ -161,7 +164,10 @@ describe('syncWatchedToTrackers', () => {
 	it('says in the log a progress write that failed before the backend answered', async () => {
 		// Nothing reached the backend, so its log has nothing: the
 		// renderer's line is the only record of what went wrong.
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-secret-m' } };
+		byProvider.mal = {
+			kind: 'connected',
+			account: { access_token: 'tok-secret-m', user_id: 'u-m' }
+		};
 		updateProgress.mockRejectedValue(new TypeError('Failed to fetch'));
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		await syncWatchedToTrackers('kitsu-12', 7);
@@ -176,7 +182,7 @@ describe('syncWatchedToTrackers', () => {
 	it('ends an AniList sign-in whose bearer the progress write was refused for', async () => {
 		// AniList carries no refresh token: a refused bearer is a sign-in
 		// that ended, which the expired-session notice says.
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		const { AccountApiError } = await import('./api');
 		updateProgress.mockRejectedValue(
 			new AccountApiError(401, '{"kind":"invalid_token","key":"error.stream.invalid_token"}')
@@ -196,7 +202,7 @@ describe('syncWatchedToTrackers', () => {
 	});
 
 	it('says nothing in the log of a write that landed', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		await syncWatchedToTrackers('kitsu-12', 7);
 		const calls = warn.mock.calls.length;
@@ -212,7 +218,7 @@ describe('a held progress write a newer one replaces', () => {
 
 	it('is not re-sent and is not reported as a failure', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValueOnce(refused(1)).mockResolvedValue(null);
 		const six = syncWatchedToTrackers('kitsu-12', 6);
 		await vi.advanceTimersByTimeAsync(0);
@@ -238,7 +244,7 @@ describe('a held finale a newer progress write covers', () => {
 		// checks against the tracker's own total; a completion re-sent alone
 		// would skip that check.
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValueOnce(refused(1)).mockResolvedValue(null);
 		const finale = syncWatchedToTrackers('kitsu-50', 12, 12, true);
 		await vi.advanceTimersByTimeAsync(0);
@@ -255,7 +261,7 @@ describe('a held finale a newer progress write covers', () => {
 
 	it('keeps its episode when a newer write covered only the status', async () => {
 		vi.useFakeTimers();
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
 		updateProgress.mockRejectedValueOnce(refused(1)).mockResolvedValue(null);
 		const finale = syncWatchedToTrackers('kitsu-51', 12, 12, true);
 		await vi.advanceTimersByTimeAsync(0);
@@ -442,8 +448,8 @@ describe('the views a settled progress write tells', () => {
 	});
 
 	it('are told once, after the fan-out, which trackers the write reached', async () => {
-		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a' } };
-		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m' } };
+		byProvider.anilist = { kind: 'connected', account: { access_token: 'tok-a', user_id: 'u-a' } };
+		byProvider.mal = { kind: 'connected', account: { access_token: 'tok-m', user_id: 'u-m' } };
 		updateProgress.mockImplementation(async (...args: unknown[]) => {
 			if (args[0] === 'mal') throw new Error('offline');
 			return null;
