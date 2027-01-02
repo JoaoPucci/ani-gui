@@ -47,9 +47,12 @@ import {
 	__resetApiBaseForTests,
 	type Franchise,
 	type FranchiseEntry,
+	type AvailabilityBatchResponse,
+	type AvailabilityResponse,
 	type LinkOutcome,
 	type WatchOrder
 } from '../../src/lib/api';
+import { availabilityAnswer } from '../answers';
 import { appLinkDeps } from '../../src/lib/history/link-deps';
 import { breadcrumb } from '../../src/lib/breadcrumb';
 
@@ -1065,5 +1068,80 @@ describe('franchise page — leaving it while Kitsu is slow', () => {
 		expect(read?.method).toBe('POST');
 		expect(read?.body.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		expect(target.textContent).toContain(m.watchorder_franchise_order_note_released());
+	});
+});
+
+describe('franchise page — the video sources switch', () => {
+	// The page does not read what the video sites have, in either state
+	// of the switch: it lists the franchise as the watch-order answer
+	// gives it. Every availability question is answered no here, for
+	// every title the franchise lists, so a page that began reading one
+	// would leave a title out, or mark it, in one state or both.
+	type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+	let bridge: FlagsBridge['aniGui'] | null = null;
+	afterEach(() => {
+		if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+		bridge = null;
+	});
+
+	const listed = [
+		...FRANCHISE.entries,
+		...FRANCHISE.versions,
+		...FRANCHISE.films,
+		...FRANCHISE.sides,
+		...FRANCHISE.recaps
+	].map((e) => e.id);
+
+	/** Every link the page draws to a show, in order. */
+	const shows = () =>
+		[...target.querySelectorAll('a')]
+			.map((a) => a.getAttribute('href') ?? '')
+			.filter((href) => /^\/anime\/\d+$/.test(href));
+
+	it('lists the same titles, none marked, with the switch off and on, and asks no site', async () => {
+		const fetches = watchPageFetches();
+		server.use(
+			http.post(`${API_BASE}/api/availability`, () =>
+				HttpResponse.json<AvailabilityResponse>(
+					availabilityAnswer({
+						available: false,
+						episode_count: null,
+						extra_episodes: [],
+						episode_count_approximate: false
+					})
+				)
+			),
+			http.post(`${API_BASE}/api/availability/batch`, () =>
+				HttpResponse.json<AvailabilityBatchResponse>({
+					cached: Object.fromEntries(listed.map((id) => [id, false])),
+					playable_episode_counts: {}
+				})
+			)
+		);
+		const drawn: Record<string, { shows: string[]; text: string }> = {};
+		for (const on of [false, true]) {
+			if (on) {
+				const w = window as unknown as FlagsBridge;
+				bridge = w.aniGui;
+				w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+			}
+			useFranchise();
+			app = mount(FranchisePage, { target });
+			await until(
+				() => rows().length === 4 && rail(m.watchorder_franchise_recaps()) !== null,
+				`the main story and its rails, with the switch ${on ? 'on' : 'off'}`
+			);
+			await fetches.settled(`the page, with the switch ${on ? 'on' : 'off'}`);
+			const text = target.textContent ?? '';
+			drawn[on ? 'on' : 'off'] = { shows: shows(), text };
+			// Every title the franchise lists is drawn, the finished ones
+			// every site says no to included, and none says it has no video.
+			for (const id of listed) expect(shows(), `${id}, switch ${on}`).toContain(`/anime/${id}`);
+			expect(text).not.toContain(m.search_card_no_video());
+			unmount(app);
+			app = null;
+		}
+		expect(drawn.on).toEqual(drawn.off);
+		expect(fetches.sent.filter((f) => f.path.startsWith('/api/availability'))).toEqual([]);
 	});
 });

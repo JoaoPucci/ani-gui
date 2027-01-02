@@ -345,6 +345,48 @@ async fn a_card_every_source_denies_is_told_no_and_the_batch_lists_it_so() {
     assert_eq!(batch["cached"], json!({ "1": false }));
 }
 
+/// The show page's Check again is what lets a card's kept no go early:
+/// the no a card's check keeps stands for a week, and a site that has
+/// added the show since is seen at once only by a check again. What the
+/// check again finds is what the batch behind search and Home's rows
+/// reads next, and what the sources keep of the show: a card asked
+/// again with the check again's answer row gone is answered yes, the
+/// site asked nothing more.
+#[tokio::test]
+async fn a_check_again_that_finds_the_show_is_what_the_cards_read_next() {
+    let kitsu = kitsu().await;
+    let (state, [first, second], _) = seated_holding(&kitsu, true, &[listing()], &[]);
+    let app = test_router(Arc::clone(&state));
+    assert_eq!(
+        answered(&app, "/api/availability", &card()).await["available"],
+        false
+    );
+    let batch = answered(&app, "/api/availability/batch", BATCH).await;
+    assert_eq!(batch["cached"], json!({ "1": false }));
+    // The first site has added the show since; the kept no has most of
+    // its week to run.
+    first.now_holding(1, [1, 2]);
+    let rechecked = with(&json!({ "bypass_cache": true }));
+    let again = answered(&app, "/api/availability", &rechecked).await;
+    assert_eq!(again["available"], true, "{again}");
+    assert_eq!(again["episode_count"], 2, "{again}");
+    let batch = answered(&app, "/api/availability/batch", BATCH).await;
+    assert_eq!(batch["cached"], json!({ "1": true }));
+    // The card asked again is answered from what the sources keep of
+    // the show, not from the check again's answer row: that row gone,
+    // a kept no the check again left standing would answer no.
+    crate::cache::meta_cache_delete(
+        &state.cache_pool,
+        &crate::commands::availability::cache_key("1", "sub"),
+    )
+    .expect("the answer row removed");
+    let asked = (first.asked(), second.asked());
+    let card_again = answered(&app, "/api/availability", &card()).await;
+    assert_eq!(card_again["available"], true, "{card_again}");
+    assert!(card_again.get("unsettled").is_none(), "{card_again}");
+    assert_eq!((first.asked(), second.asked()), asked);
+}
+
 /// A card's check that notes a hole answers with the count of changes
 /// to what the steps read moved past the one said before it, so the
 /// renderer drops the steps answers it kept

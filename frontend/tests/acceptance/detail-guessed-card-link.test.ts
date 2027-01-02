@@ -1607,87 +1607,106 @@ describe('the change-show picker, opened while the page goes', () => {
 	});
 });
 
-describe('Change, pressed before the page has read its history row', () => {
-	// The page's own first read of its history row is held. A press of
-	// Change waits for it, held, as Play's does, so the picker names
-	// where the page's Play goes from that row rather than the card's
-	// line. A read that fails lets it open on the card's line, as for a
-	// page that resumes no row; a read still out past the wait's bound
-	// opens nothing, and says so. Episode 9, which no other case here
-	// stands at: answers are kept for the session.
-	let release: () => void = () => {};
-	afterEach(() => release());
+for (const on of [false, true]) {
+	describe(`Change, pressed before the page has read its history row, with the switch ${on ? 'on' : 'off'}`, () => {
+		// The page's own first read of its history row is held. A press of
+		// Change waits for it, held, as Play's does, so the picker names
+		// where the page's Play goes from that row rather than the card's
+		// line. A read that fails lets it open on the card's line, as for a
+		// page that resumes no row; a read still out past the wait's bound
+		// opens nothing, and says so. Episode 9, which no other case here
+		// stands at: answers are kept for the session.
+		// Each case runs with the video sources' switch off and on. The
+		// answers kept for the session are let go before each case, so the
+		// switch-on run of a case is not answered by its switch-off run's.
+		type FlagsBridge = { aniGui?: { flags?: Record<string, boolean> } };
+		let bridge: FlagsBridge['aniGui'] | null = null;
+		let release: () => void = () => {};
+		beforeEach(() => {
+			factsSeen(`early-history-read-${on}-before`);
+			factsSeen(`early-history-read-${on}`);
+			if (!on) return;
+			const w = window as unknown as FlagsBridge;
+			bridge = w.aniGui;
+			w.aniGui = { ...w.aniGui, flags: { ...w.aniGui?.flags, video_sources: true } };
+		});
+		afterEach(() => {
+			release();
+			if (bridge !== null) (window as unknown as FlagsBridge).aniGui = bridge ?? undefined;
+			bridge = null;
+		});
 
-	function holdFirstRead(fails: boolean) {
-		rows = [
-			...rows,
-			{ ep_no: '9', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
-		];
-		const held = new Promise<void>((r) => (release = r));
-		let asked = false;
-		server.use(
-			http.get(`${API_BASE}/api/history/by-kitsu/:id`, async ({ params }) => {
-				asked = true;
-				await held;
-				if (fails) return new HttpResponse(null, { status: 500 });
-				return HttpResponse.json<HistoryRowByKitsu | null>(
-					rows.find((r) => r.kitsu_id === params.id) ?? null
-				);
-			})
-		);
-		return () => asked;
-	}
+		function holdFirstRead(fails: boolean) {
+			rows = [
+				...rows,
+				{ ep_no: '9', id: 'listing:black-clover-special-1', title: GUESS_TITLE, kitsu_id: GUESS }
+			];
+			const held = new Promise<void>((r) => (release = r));
+			let asked = false;
+			server.use(
+				http.get(`${API_BASE}/api/history/by-kitsu/:id`, async ({ params }) => {
+					asked = true;
+					await held;
+					if (fails) return new HttpResponse(null, { status: 500 });
+					return HttpResponse.json<HistoryRowByKitsu | null>(
+						rows.find((r) => r.kitsu_id === params.id) ?? null
+					);
+				})
+			);
+			return () => asked;
+		}
 
-	async function pressedWhileOut(asked: () => boolean, held: boolean): Promise<string> {
-		await openShowPage(GUESS, { guessed: CARD });
-		await until(hasNote, 'the matched-from line');
-		await until(asked, 'the history row asked');
-		await pressChange();
-		if (held) await until(() => button(m.detail_link_change())!.disabled, 'Change held');
-		release();
-		await until(() => target.querySelector('dialog') !== null, 'the picker');
-		return target.querySelector('dialog')!.textContent ?? '';
-	}
-
-	it("opens on where the page's Play goes from the row read", async () => {
-		const asked = holdFirstRead(false);
-		expect(await pressedWhileOut(asked, true)).toContain(
-			m.detail_link_dialog_body({ episode: '10', title: TITLE })
-		);
-	});
-
-	it('opens nothing when the read is still out past the wait, and says so', async () => {
-		// Opening would name the card's line, as for a page that resumes no
-		// row, where the page's Play goes on to 10. The clock is faked from
-		// the mount, running on its own, so the case can step it past the
-		// wait's bound.
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		try {
-			const asked = holdFirstRead(false);
+		async function pressedWhileOut(asked: () => boolean, held: boolean): Promise<string> {
 			await openShowPage(GUESS, { guessed: CARD });
 			await until(hasNote, 'the matched-from line');
 			await until(asked, 'the history row asked');
 			await pressChange();
-			await until(() => button(m.detail_link_change())!.disabled, 'Change held');
-			await vi.advanceTimersByTimeAsync(16_000);
-			await until(
-				() => target.querySelector('dialog') !== null || checkFailed(),
-				'the press to end'
-			);
-			expect(target.querySelector('dialog')).toBeNull();
-			expect(checkFailed()).toBe(true);
-			expect(button(m.detail_link_change())!.disabled).toBe(false);
-		} finally {
-			vi.useRealTimers();
+			if (held) await until(() => button(m.detail_link_change())!.disabled, 'Change held');
+			release();
+			await until(() => target.querySelector('dialog') !== null, 'the picker');
+			return target.querySelector('dialog')!.textContent ?? '';
 		}
-	});
 
-	it("opens on the card's line when the read fails", async () => {
-		// Pinned as it is: that the press waits for a read that fails is
-		// the case above.
-		const asked = holdFirstRead(true);
-		expect(await pressedWhileOut(asked, false)).toContain(
-			m.detail_link_dialog_body({ episode: '6', title: TITLE })
-		);
+		it("opens on where the page's Play goes from the row read", async () => {
+			const asked = holdFirstRead(false);
+			expect(await pressedWhileOut(asked, true)).toContain(
+				m.detail_link_dialog_body({ episode: '10', title: TITLE })
+			);
+		});
+
+		it('opens nothing when the read is still out past the wait, and says so', async () => {
+			// Opening would name the card's line, as for a page that resumes no
+			// row, where the page's Play goes on to 10. The clock is faked from
+			// the mount, running on its own, so the case can step it past the
+			// wait's bound.
+			vi.useFakeTimers({ shouldAdvanceTime: true });
+			try {
+				const asked = holdFirstRead(false);
+				await openShowPage(GUESS, { guessed: CARD });
+				await until(hasNote, 'the matched-from line');
+				await until(asked, 'the history row asked');
+				await pressChange();
+				await until(() => button(m.detail_link_change())!.disabled, 'Change held');
+				await vi.advanceTimersByTimeAsync(16_000);
+				await until(
+					() => target.querySelector('dialog') !== null || checkFailed(),
+					'the press to end'
+				);
+				expect(target.querySelector('dialog')).toBeNull();
+				expect(checkFailed()).toBe(true);
+				expect(button(m.detail_link_change())!.disabled).toBe(false);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it("opens on the card's line when the read fails", async () => {
+			// Pinned as it is: that the press waits for a read that fails is
+			// the case above.
+			const asked = holdFirstRead(true);
+			expect(await pressedWhileOut(asked, false)).toContain(
+				m.detail_link_dialog_body({ episode: '6', title: TITLE })
+			);
+		});
 	});
-});
+}
