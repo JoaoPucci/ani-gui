@@ -224,3 +224,60 @@ describe('changes still to finish', () => {
 		expect(p.saved.map((c) => c.external_player_kind)).toEqual(['vlc', 'iina']);
 	});
 });
+
+describe('the command a type change writes', () => {
+	/** A change from `start` to `to`, the backend answering `answer`,
+	 *  and what the page held each time `wrote` was called. */
+	async function change(
+		start: Config,
+		to: ExternalPlayerKind,
+		answer: () => Promise<string>,
+		meanwhile: (p: ReturnType<typeof page>) => void = () => {}
+	) {
+		const p = page(start);
+		const held: (Config | null)[] = [];
+		await createKindChange(
+			async () => {
+				const a = answer();
+				meanwhile(p);
+				return a;
+			},
+			p.current,
+			p.save,
+			() => {},
+			() => {},
+			() => held.push(p.current())
+		)(to);
+		return held;
+	}
+
+	it('is told once the page holds a command the answer changed', async () => {
+		expect(await change(config('mpv', 'mpv'), 'vlc', async () => 'vlc')).toEqual([
+			config('vlc', 'vlc')
+		]);
+	});
+
+	it('is not told for an answer that keeps the command', async () => {
+		expect(await change(config('', 'mpv'), 'vlc', async () => '')).toEqual([]);
+		expect(await change(config('/opt/mpv', 'mpv'), 'custom', async () => '/opt/mpv')).toEqual([]);
+	});
+
+	it('is not told over a command the viewer edited while the answer was out', async () => {
+		expect(
+			await change(
+				config('mpv', 'mpv'),
+				'vlc',
+				async () => 'vlc',
+				(p) => p.edit('my-mpv')
+			)
+		).toEqual([]);
+	});
+
+	it('is not told when the question fails', async () => {
+		expect(
+			await change(config('mpv', 'mpv'), 'vlc', async () => {
+				throw new Error('offline');
+			})
+		).toEqual([]);
+	});
+});

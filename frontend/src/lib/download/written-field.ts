@@ -3,53 +3,31 @@
  * the viewer may already be: the range Range opens on
  * ($lib/download/range-seed), which lands after Range is pressed, and
  * the default folder ($lib/download/folder-fill), which the page reads
- * once and may hand after the dialog opened. Until then a field is
- * empty, or holds what the dialog wrote before, and a viewer may be in
- * it, about to type their own. Typing would then go after what was
- * written ("4" after a From of 1 reads 14), so the field the viewer is
- * in has what was written selected, and their next keystroke replaces
- * it. A field the viewer is not in is left as it is. A viewer who typed
- * first is not written over at all.
+ * once and may hand after the dialog opened. A viewer who typed first is
+ * not written over at all.
  *
- * The dialog is the adapter: it hands over its fields, where focus is,
- * and how the write reaches the fields.
+ * How what was written is handed to the viewer in the field they are in
+ * is shared with the settings page, and lives in $lib/written-field.
+ * This module holds only the dialog's two ways of reaching its fields:
+ * the range is written and drawn at once, the folder lands in an effect
+ * and is drawn later.
  */
 
-/** A field the dialog writes into, as far as this module needs one. */
-export interface WrittenField {
-	select(): void;
-}
+import { selectFlushed, selectWritten, type FieldsAt, type WrittenField } from '$lib/written-field';
 
 /** A Range field. */
 export type RangeField = WrittenField;
-
-/** The fields a write goes into, and where focus is. */
-export interface FieldsAt {
-	/** The fields, null or undefined while not drawn. */
-	fields: readonly (WrittenField | null | undefined)[];
-	/** What focus is on now. */
-	focused: () => unknown;
-}
 
 export interface WriteRangeDeps extends FieldsAt {
 	/** Makes what `write` put into the dialog's state the fields' value. */
 	flush: () => void;
 }
 
-/** Selects what was written in the field focus is in, if it is one of
- *  `fields`. Called once the write has reached the fields: selected
- *  before, the value set after would leave the caret at its end. */
-export function selectWritten({ fields, focused }: FieldsAt): void {
-	const now = focused();
-	fields.find((field) => field != null && field === now)?.select();
-}
-
 /** Writes the opening range into the fields, then selects it in the
  *  one focus is in, if it is one of them. */
 export function writeRange(write: () => void, deps: WriteRangeDeps): void {
 	write();
-	deps.flush();
-	selectWritten(deps);
+	selectFlushed(deps.flush, deps);
 }
 
 /** For a write made where it cannot be flushed at once (in an effect):
